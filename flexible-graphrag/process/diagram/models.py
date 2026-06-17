@@ -14,6 +14,7 @@ class PageClassification(BaseModel):
     page_number: int
     page_type: PageType
     text_chars: int = 0
+    text: str = ""
     image_count: int = 0
     confidence: float = 0.0
     reason: str = ""

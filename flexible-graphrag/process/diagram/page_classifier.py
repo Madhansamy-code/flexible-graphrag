@@ -25,20 +25,22 @@ def classify_pdf_pages(file_path: str, config: Dict) -> List[PageClassification]
         for index, page in enumerate(doc):
             text = page.get_text("text") or ""
             image_count = len(page.get_images(full=True))
-            pages.append(_classify_page(index + 1, len(text.strip()), image_count, config))
+            pages.append(_classify_page(index + 1, text, image_count, config))
     return pages
 
 
-def _classify_page(page_number: int, text_chars: int, image_count: int, config: Dict) -> PageClassification:
+def _classify_page(page_number: int, text: str, image_count: int, config: Dict) -> PageClassification:
+    text_chars = len(text.strip())
     text_min = int(config.get("text_min_chars", 500))
     diagram_max = int(config.get("diagram_text_max_chars", 180))
-    image_only_max = int(config.get("image_only_text_max_chars", 20))
 
-    if text_chars <= image_only_max and image_count == 0:
+    if text_chars == 0 and image_count > 0:
         return PageClassification(
             page_number=page_number,
             page_type="IMAGE_ONLY",
             text_chars=text_chars,
+            text=text,
+            image_count=image_count,
             confidence=0.55,
         )
     if image_count > 0 and text_chars <= diagram_max:
@@ -46,6 +48,7 @@ def _classify_page(page_number: int, text_chars: int, image_count: int, config: 
             page_number=page_number,
             page_type="DIAGRAM",
             text_chars=text_chars,
+            text=text,
             image_count=image_count,
             confidence=0.8,
         )
@@ -54,6 +57,7 @@ def _classify_page(page_number: int, text_chars: int, image_count: int, config: 
             page_number=page_number,
             page_type="MIXED",
             text_chars=text_chars,
+            text=text,
             image_count=image_count,
             confidence=0.65,
         )
@@ -61,6 +65,7 @@ def _classify_page(page_number: int, text_chars: int, image_count: int, config: 
         page_number=page_number,
         page_type="TEXT",
         text_chars=text_chars,
+        text=text,
         image_count=image_count,
         confidence=0.7,
     )

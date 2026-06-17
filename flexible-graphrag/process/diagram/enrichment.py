@@ -45,7 +45,7 @@ def _extract_file(file_path: str, config: dict, extractor=None) -> List:
         page_classes = classify_pdf_pages(file_path, config)
         runner = extractor or DiagramExtractor(config)
         return [
-            runner.extract_page(file_path, page)
+            runner.extract_page(file_path, page, page_text=page.text)
             for page in page_classes
             if page.page_type in {"DIAGRAM", "MIXED", "IMAGE_ONLY"}
         ]

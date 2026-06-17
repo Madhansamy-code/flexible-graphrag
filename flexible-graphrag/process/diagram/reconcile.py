@@ -18,7 +18,7 @@ def reconcile_results(
     if not samples:
         return DiagramExtractionResult(page_number=0)
     entities = _merge_entities((e for s in samples for e in s.entities), config, page_text)
-    id_map = {_norm(e.id): e.id for e in entities}
+    id_map = _entity_id_map(entities)
     relations = _merge_relations((r for s in samples for r in s.relations), id_map, config, page_text)
     confidence = _average([e.confidence for e in entities] + [r.confidence for r in relations])
     return DiagramExtractionResult(
@@ -62,6 +62,16 @@ def _merge_relations(
     return merged
 
 
+def _entity_id_map(entities: List[DiagramEntity]) -> Dict[str, str]:
+    id_map: Dict[str, str] = {}
+    for entity in entities:
+        for value in (entity.id, entity.name):
+            key = _norm(value)
+            if key:
+                id_map[key] = entity.id
+    return id_map
+
+
 def _select_with_vote(items: List, config: Dict):
     selected = max(items, key=lambda item: item.confidence)
     votes = len(items)
@@ -83,7 +93,9 @@ def _majority_threshold(config: Dict) -> int:
 
 def _score_item(base: float, type_name: str, text: str, config: Dict, page_text: str, entity: bool) -> float:
     allowed = config.get("entity_types" if entity else "relation_types", [])
-    score = base + (0.1 if type_name in allowed else -0.1)
+    score = base
+    if allowed:
+        score += 0.1 if type_name in allowed else -0.1
     if page_text and text and _norm(text) in _norm(page_text):
         score += 0.1
     return max(0.0, min(score, 1.0))
