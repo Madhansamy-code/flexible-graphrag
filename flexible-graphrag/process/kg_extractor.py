@@ -180,7 +180,15 @@ async def run_kg_extractors_on_nodes(
         raise ValueError(f"Expected exactly 1 extractor, got {len(kg_extractors)}")
 
     extractor = kg_extractors[0]
-    logger.info(f"Running extractor on {len(nodes)} nodes to extract entities and relationships...")
+    direct_nodes, nodes_to_extract = _partition_direct_kg_nodes(nodes)
+    logger.info(
+        "Running extractor on %d nodes (%d direct KG nodes skipped)",
+        len(nodes_to_extract), len(direct_nodes),
+    )
+
+    if not nodes_to_extract:
+        num_entities, num_relations = count_extracted_entities_and_relations(nodes)
+        return nodes, num_entities, num_relations, 0.0
 
     # OTel span setup
     graph_span = None
@@ -218,7 +226,7 @@ async def run_kg_extractors_on_nodes(
         sys.stdout = _stdout_capture
         try:
             extractor_with_progress = functools.partial(extractor, show_progress=True)
-            nodes = await _loop.run_in_executor(None, extractor_with_progress, nodes)
+            extracted_nodes = await _loop.run_in_executor(None, extractor_with_progress, nodes_to_extract)
         finally:
             sys.stdout = _orig_stdout
             captured = _stdout_capture.getvalue().strip()
@@ -227,6 +235,7 @@ async def run_kg_extractors_on_nodes(
         logger.info("Knowledge graph extraction completed")
 
         duration = time.time() - start_time
+        nodes = _merge_extracted_nodes(nodes, nodes_to_extract, extracted_nodes)
         num_entities, num_relations = count_extracted_entities_and_relations(nodes)
         logger.info(f"Extraction complete: {num_entities} entities, {num_relations} relations in {duration:.2f}s")
 
@@ -275,3 +284,19 @@ async def run_kg_extractors_on_nodes(
                 otel_context.detach(token)
             except Exception:
                 pass
+
+
+def _partition_direct_kg_nodes(nodes: List[BaseNode]) -> tuple:
+    direct, extract = [], []
+    for node in nodes:
+        metadata = getattr(node, "metadata", {}) or {}
+        if metadata.get("diagram_direct_kg_only"):
+            direct.append(node)
+        else:
+            extract.append(node)
+    return direct, extract
+
+
+def _merge_extracted_nodes(original: List, extracted_input: List, extracted_output: List) -> List:
+    by_id = {id(before): after for before, after in zip(extracted_input, extracted_output)}
+    return [by_id.get(id(node), node) for node in original]

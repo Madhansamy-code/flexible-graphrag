@@ -119,6 +119,42 @@ DOCUMENT_PARSER=docling
 #PARSER_FORMAT_FOR_EXTRACTION=plaintext
 
 # =============================================================================
+# Diagram-aware PDF extraction (optional; install flexible-graphrag[diagram])
+# =============================================================================
+
+# Adds an opt-in render -> tile -> Claude vision -> reconcile -> typed-triple
+# injection stage for PDF pages that look like diagrams or image-only pages.
+# The normal Docling/LlamaParse text pipeline still runs; diagram triples are
+# injected through LlamaIndex node metadata with a confidence property.
+#DIAGRAM_EXTRACTION_ENABLED=false
+#DIAGRAM_EXTRACTION_PROVIDER=anthropic
+#DIAGRAM_EXTRACTION_MODEL=claude-sonnet-4-5-20250929
+#DIAGRAM_EXTRACTION_DPI=250
+#DIAGRAM_EXTRACTION_WHOLE_PAGE_DPI=120
+#DIAGRAM_EXTRACTION_TILE_ROWS=2
+#DIAGRAM_EXTRACTION_TILE_COLS=2
+#DIAGRAM_EXTRACTION_TILE_OVERLAP=0.15
+#DIAGRAM_EXTRACTION_MAX_TILES_PER_PAGE=12
+#DIAGRAM_EXTRACTION_CONFIDENCE_THRESHOLD=0.65
+#DIAGRAM_EXTRACTION_CONFIDENCE_PROPERTY=confidence
+#DIAGRAM_EXTRACTION_QUERY_MIN_CONFIDENCE=null
+#DIAGRAM_EXTRACTION_VERIFICATION_SAMPLES=1
+#DIAGRAM_EXTRACTION_FAIL_FAST=false
+
+# JSON blob override for advanced tuning. Explicit DIAGRAM_EXTRACTION_* vars
+# remain available for common settings.
+#DIAGRAM_EXTRACTION_CONFIG={"entity_types":["NetworkSwitch","CoreSwitch","TLC","TSS","Site","Zone"],"relation_types":["connects_to","uplinks_to","located_at"]}
+
+# Page classifier thresholds.
+#DIAGRAM_DETECTION_TEXT_MIN_CHARS=500
+#DIAGRAM_DETECTION_DIAGRAM_TEXT_MAX_CHARS=180
+#DIAGRAM_DETECTION_IMAGE_ONLY_TEXT_MAX_CHARS=20
+
+# Load the provided asset ontology when ontology-guided KG extraction is used.
+#USE_ONTOLOGY=true
+#ONTOLOGY_PATHS=../schemas/common_ontology.ttl,../schemas/diagram_asset_ontology.ttl
+
+# =============================================================================
 # Docling Config
 
 # Docling Device Configuration (only used if DOCUMENT_PARSER=docling)

@@ -477,6 +477,19 @@ async def search(system, query: str, top_k: int = 10) -> List[Dict[str, Any]]:
         filtered_results = [r for r in filtered_results if _keep_stub(r)]
         logger.info(f"Raw: {len(raw_results)}, after score filter: {pre_rel}, after relation link filter: {len(filtered_results)}, show_intermediate={show_intermediate}")
 
+    _diagram_min_confidence = getattr(system.config, "diagram_extraction_query_min_confidence", None)
+    if _diagram_min_confidence is not None:
+        from process.diagram.injection import result_passes_confidence
+        before_confidence = len(filtered_results)
+        filtered_results = [
+            r for r in filtered_results
+            if result_passes_confidence(r.metadata or {}, _diagram_min_confidence)
+        ]
+        logger.info(
+            "Diagram confidence filter: %d -> %d (min=%s)",
+            before_confidence, len(filtered_results), _diagram_min_confidence,
+        )
+
     for i, result in enumerate(raw_results):
         clean_preview = result.text[:50].encode('ascii', 'ignore').decode('ascii')
         logger.debug(f"Result {i}: score={result.score:.3f}, text_preview={clean_preview}...")

@@ -426,6 +426,26 @@ an aristocratic family that rules the planet Caladan, the rainy planet, since 10
     ))
     save_parsing_output: bool = Field(False, description="Save intermediate parsing results (markdown/text) from both Docling and LlamaParse to files for inspection")
     parser_format_for_extraction: str = Field("auto", description="Format to use for knowledge graph extraction: 'auto' (markdown if tables, else plaintext), 'markdown' (always), 'plaintext' (always)")
+
+    # Diagram-aware extraction (optional, requires flexible-graphrag[diagram])
+    diagram_extraction_enabled: bool = Field(False, description="Enable PDF diagram vision extraction")
+    diagram_extraction_config: Dict[str, Any] = Field(default_factory=dict, description="JSON overrides for diagram extraction")
+    diagram_extraction_provider: str = Field("anthropic", description="Vision provider for diagram extraction")
+    diagram_extraction_model: str = Field("claude-sonnet-4-5-20250929", description="Vision model for diagram extraction")
+    diagram_extraction_dpi: int = Field(250, description="High-DPI render used for per-tile diagram extraction")
+    diagram_extraction_whole_page_dpi: int = Field(120, description="Lower-DPI render used for whole-page structure")
+    diagram_extraction_tile_rows: int = Field(2, description="Number of tile rows per diagram page")
+    diagram_extraction_tile_cols: int = Field(2, description="Number of tile columns per diagram page")
+    diagram_extraction_tile_overlap: float = Field(0.15, description="Tile overlap ratio used for link stitching")
+    diagram_extraction_max_tiles_per_page: int = Field(12, description="Maximum vision tiles per page")
+    diagram_extraction_confidence_threshold: float = Field(0.65, description="Confidence threshold for diagram items")
+    diagram_extraction_confidence_property: str = Field("confidence", description="Graph property name for confidence")
+    diagram_extraction_query_min_confidence: Optional[float] = Field(None, description="Query-side minimum confidence")
+    diagram_extraction_verification_samples: int = Field(1, description="Number of vision samples per tile")
+    diagram_extraction_fail_fast: bool = Field(False, description="Raise diagram extraction errors")
+    diagram_detection_text_min_chars: int = Field(500, description="Pages above this text count are text-heavy")
+    diagram_detection_diagram_text_max_chars: int = Field(180, description="Image pages below this text count are diagrams")
+    diagram_detection_image_only_text_max_chars: int = Field(20, description="Pages below this text count can be image-only")
     
     # Knowledge graph extraction timeouts and progress
     kg_extraction_timeout: int = Field(3600, description="Timeout for knowledge graph extraction per document in seconds (default: 1 hour for large documents)")
@@ -1049,6 +1069,22 @@ an aristocratic family that rules the planet Caladan, the rainy planet, since 10
         if isinstance(v, list):
             return v
         return []
+
+    @field_validator('diagram_extraction_config', mode='before')
+    @classmethod
+    def parse_diagram_extraction_config(cls, v):
+        """Parse DIAGRAM_EXTRACTION_CONFIG JSON blob."""
+        if v in (None, ''):
+            return {}
+        if isinstance(v, str):
+            try:
+                return json.loads(v)
+            except json.JSONDecodeError:
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.warning("Failed to parse DIAGRAM_EXTRACTION_CONFIG as JSON")
+                return {}
+        return v
 
     def get_rdf_store_config(self) -> Optional[Dict[str, Any]]:
         """Get connection config for the single selected RDF store (rdf_graph_db).

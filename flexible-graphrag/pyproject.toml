@@ -237,6 +237,14 @@ rdf-full = [
     "SPARQLWrapper>=2.0.0",  # For advanced SPARQL queries
 ]
 
+# Diagram-aware PDF extraction: page rendering, image tiling, and Claude vision.
+# Install: uv pip install -e ".[diagram]"
+diagram = [
+    "pymupdf>=1.24.0",
+    "pillow>=10.0.0",
+    "anthropic>=0.45.0",
+]
+
 # LangChain integration — LLM providers, KG extraction, BM25, vector stores.
 # Install: uv pip install -e ".[langchain]"
 # Zero downgrades on top of a clean base install.
@@ -434,4 +442,3 @@ ignore_missing_imports = true
 # Manual venv management - prevents uv from automatically creating .venv
 # See uv.toml for detailed documentation about venv management options
 managed = false
-

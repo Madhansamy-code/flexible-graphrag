@@ -45,6 +45,11 @@ class LLMFactory:
     def create_embedding_model(provider, config, settings):
         return _create_embedding_model(provider, config, settings)
 
+    @staticmethod
+    def create_vision_client(config):
+        from process.diagram.vision import create_vision_client
+        return create_vision_client(config)
+
 
 class DatabaseFactory:
     """Factory for creating database connections - delegates to adapter layer."""

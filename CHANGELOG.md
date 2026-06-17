@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - Diagram-aware PDF extraction
+
+### Added
+
+- Optional `diagram` dependency extra for PyMuPDF, Pillow, and Anthropic vision support.
+- `DIAGRAM_EXTRACTION_*` settings, env-sample documentation, and a diagram asset ontology.
+- Opt-in PDF diagram enrichment stage with page classification, render/tiling, Claude vision extraction, reconciliation, typed KG metadata injection, and query-side confidence filtering.
+
+---
+
 ## [2026-06-02] v0.6.2 — version updated
 
 ### Changed
@@ -2247,4 +2257,3 @@ with pinecone changes, and added http mode chroma
 - Flexible GraphRAG initial project structure
 - Reorganized from cmis-graphrag-ui with frontends moved to flexible-graphrag-ui subdirectory
 - Backend moved to flexible-graphrag subdirectory
-

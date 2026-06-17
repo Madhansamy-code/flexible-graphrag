@@ -20,6 +20,7 @@ from ingest.update_vector import update_vector
 from ingest.update_search import update_search
 from ingest.update_pg_graph import update_pg_graph
 from ingest.update_rdf_graph import update_rdf_graph
+from process.diagram import enrich_documents_with_diagrams, inject_diagram_triples
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,14 @@ async def ingest_documents(
     if _check_cancellation(processing_id):
         raise RuntimeError("Processing cancelled by user")
 
+    _update_progress("Extracting diagram assets and links...", 25, current_phase="diagram_extraction")
+    documents, diagram_summary = await enrich_documents_with_diagrams(system.config, documents, file_paths)
+    if diagram_summary.get("pages", 0):
+        logger.info(
+            "Diagram enrichment ready: %d pages, %d entities, %d relations",
+            diagram_summary["pages"], diagram_summary["entities"], diagram_summary["relations"],
+        )
+
     # Step 2: Chunk + embed
     logger.info("Processing documents into nodes...")
     _update_progress("Splitting documents into chunks...", 30, current_phase="chunking")
@@ -105,6 +114,15 @@ async def ingest_documents(
 
     loop = _get_loop()
     nodes, chunk_duration = await run_chunk_pipeline(system, documents, loop)
+    diagram_entities, diagram_relations = inject_diagram_triples(
+        nodes,
+        confidence_property=getattr(system.config, "diagram_extraction_confidence_property", "confidence"),
+    )
+    if diagram_entities or diagram_relations:
+        logger.info(
+            "Injected diagram KG metadata: %d entities, %d relations",
+            diagram_entities, diagram_relations,
+        )
 
     embed_model_name = getattr(system.embed_model, 'model_name', type(system.embed_model).__name__)
     logger.info(f"IngestionPipeline completed in {chunk_duration:.2f}s — {len(nodes)} nodes, embed={embed_model_name}")

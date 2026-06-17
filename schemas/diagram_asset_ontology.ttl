@@ -1,0 +1,71 @@
+@prefix diagram: <https://integratedsemantics.org/flexible-graphrag/diagram#> .
+@prefix common: <https://integratedsemantics.org/flexible-graphrag/common#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# Diagram asset ontology for network and engineering diagrams.
+
+diagram:NetworkSwitch a owl:Class ;
+    rdfs:label "NetworkSwitch" ;
+    rdfs:comment "A network switch or access switch shown in a topology diagram." .
+
+diagram:CoreSwitch a owl:Class ;
+    rdfs:subClassOf diagram:NetworkSwitch ;
+    rdfs:label "CoreSwitch" ;
+    rdfs:comment "A core or aggregation switch in a network topology." .
+
+diagram:TLC a owl:Class ;
+    rdfs:label "TLC" ;
+    rdfs:comment "Trackside local controller or equivalent field controller asset." .
+
+diagram:TSS a owl:Class ;
+    rdfs:label "TSS" ;
+    rdfs:comment "Traction substation or equivalent power/site asset." .
+
+diagram:Site a owl:Class ;
+    rdfs:subClassOf common:Location ;
+    rdfs:label "Site" ;
+    rdfs:comment "A physical site, station, depot, cabinet, or named installation." .
+
+diagram:Zone a owl:Class ;
+    rdfs:label "Zone" ;
+    rdfs:comment "A diagram region, network layer, subsystem, or geographic zone." .
+
+diagram:connects_to a owl:ObjectProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range owl:Thing ;
+    rdfs:label "connects_to" ;
+    rdfs:comment "A physical, logical, or drawn connection between two assets." .
+
+diagram:uplinks_to a owl:ObjectProperty ;
+    rdfs:domain diagram:NetworkSwitch ;
+    rdfs:range diagram:NetworkSwitch ;
+    rdfs:label "uplinks_to" ;
+    rdfs:comment "An uplink or upstream network connection." .
+
+diagram:located_at a owl:ObjectProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range diagram:Site ;
+    rdfs:label "located_at" ;
+    rdfs:comment "An asset is located at a site or zone." .
+
+diagram:confidence a owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range xsd:decimal ;
+    rdfs:label "confidence" .
+
+diagram:source_page a owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range xsd:integer ;
+    rdfs:label "source_page" .
+
+diagram:source_tile a owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range xsd:string ;
+    rdfs:label "source_tile" .
+
+diagram:bbox a owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range xsd:string ;
+    rdfs:label "bbox" .
