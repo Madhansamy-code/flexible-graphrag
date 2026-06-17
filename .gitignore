@@ -233,3 +233,8 @@ gen-lang-client.json
 
 # pyright
 pyrightconfig.json
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
