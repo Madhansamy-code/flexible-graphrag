@@ -123,10 +123,13 @@ DOCUMENT_PARSER=docling
 # =============================================================================
 
 # Adds an opt-in render -> tile -> Claude vision -> reconcile -> typed-triple
-# injection stage for PDF pages that look like diagrams or image-only pages.
+# injection stage for PDF pages that look like diagrams or image-only pages,
+# AND for standalone image files (png/jpg/tiff/...).
 # The normal Docling/LlamaParse text pipeline still runs; diagram triples are
 # injected through LlamaIndex node metadata with a confidence property.
 #DIAGRAM_EXTRACTION_ENABLED=false
+# Standalone image extensions routed through diagram vision extraction (JSON list):
+#DIAGRAM_EXTRACTION_IMAGE_EXTENSIONS=[".png",".jpg",".jpeg",".tif",".tiff",".webp",".bmp"]
 #DIAGRAM_EXTRACTION_PROVIDER=anthropic
 #DIAGRAM_EXTRACTION_MODEL=claude-sonnet-4-5-20250929
 #DIAGRAM_EXTRACTION_DPI=250

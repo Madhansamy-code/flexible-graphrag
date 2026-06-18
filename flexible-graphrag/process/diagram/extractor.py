@@ -1,13 +1,14 @@
-"""Vision extraction orchestration for one PDF page."""
+"""Vision extraction orchestration for one PDF page or image file."""
 
 from __future__ import annotations
 
 from typing import Dict, List
 
+from .config import is_image_path
 from .models import DiagramExtractionResult, PageClassification
 from .prompts import diagram_prompt
 from .reconcile import reconcile_results
-from .render import render_pdf_page, split_overlapping_tiles
+from .render import render_image_file, render_pdf_page, split_overlapping_tiles
 from .vision import AnthropicVisionClient
 
 
@@ -26,14 +27,20 @@ class DiagramExtractor:
         result.page_type = page.page_type
         return result
 
+    def _render(self, file_path: str, page: PageClassification, dpi: int) -> bytes:
+        """Select the renderer by source type. Images ignore DPI (native resolution)."""
+        if is_image_path(file_path, self.config):
+            return render_image_file(file_path)
+        return render_pdf_page(file_path, page.page_number, dpi)
+
     def _extract_whole_page(self, file_path: str, page: PageClassification) -> DiagramExtractionResult:
-        image = render_pdf_page(file_path, page.page_number, int(self.config.get("whole_page_dpi", 120)))
+        image = self._render(file_path, page, int(self.config.get("whole_page_dpi", 120)))
         result = self.client.extract(image, diagram_prompt(self.config), page.page_number)
         result.source_file = file_path
         return result
 
     def _extract_tile_samples(self, file_path: str, page: PageClassification) -> List[DiagramExtractionResult]:
-        image = render_pdf_page(file_path, page.page_number, int(self.config.get("dpi", 250)))
+        image = self._render(file_path, page, int(self.config.get("dpi", 250)))
         samples = []
         for tile in split_overlapping_tiles(image, page.page_number, self.config):
             repeats = max(1, int(self.config.get("verification_samples", 1)))

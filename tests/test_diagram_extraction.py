@@ -154,3 +154,94 @@ def test_classifier_preserves_page_text_for_confidence_cross_check():
 
     assert page.page_type == "DIAGRAM"
     assert page.text == "SW1 connects to core"
+
+
+# --- standalone image support (doc_ingest-dpr.16) ---
+
+_IMG_CONFIG = {"image_extensions": [".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp"]}
+
+
+def test_diagram_source_paths_includes_images_and_pdfs():
+    from process.diagram.enrichment import _diagram_source_paths
+
+    paths = _diagram_source_paths(
+        ["a.pdf", "b.PNG", "c.jpg", "d.txt", "e.docx", "f.tiff"], _IMG_CONFIG
+    )
+
+    assert paths == ["a.pdf", "b.PNG", "c.jpg", "f.tiff"]
+
+
+def test_classify_file_treats_image_as_single_diagram_page():
+    from process.diagram.page_classifier import classify_file
+
+    pages = classify_file("network.png", _IMG_CONFIG)
+
+    assert len(pages) == 1
+    assert pages[0].page_type == "DIAGRAM"
+    assert pages[0].page_number == 1
+    assert pages[0].text == ""
+    assert pages[0].image_count == 1
+
+
+def test_classify_file_ignores_unsupported_types():
+    from process.diagram.page_classifier import classify_file
+
+    assert classify_file("notes.txt", _IMG_CONFIG) == []
+
+
+def test_extractor_routes_images_to_image_renderer(monkeypatch):
+    from process.diagram import extractor as extractor_mod
+    from process.diagram.models import PageClassification
+
+    seen = {"image_render": 0, "pdf_render": 0, "images": []}
+
+    def fake_image_render(file_path):
+        seen["image_render"] += 1
+        return b"IMG-BYTES"
+
+    def fake_pdf_render(file_path, page_number, dpi):
+        seen["pdf_render"] += 1
+        return b"PDF-BYTES"
+
+    # Avoid PIL: no tiles, only the whole-page pass.
+    monkeypatch.setattr(extractor_mod, "render_image_file", fake_image_render)
+    monkeypatch.setattr(extractor_mod, "render_pdf_page", fake_pdf_render)
+    monkeypatch.setattr(extractor_mod, "split_overlapping_tiles", lambda *a, **k: [])
+
+    class _FakeClient:
+        def extract(self, image_bytes, prompt, page_number):
+            seen["images"].append(image_bytes)
+            return DiagramExtractionResult(page_number=page_number)
+
+    runner = extractor_mod.DiagramExtractor(_IMG_CONFIG, client=_FakeClient())
+    page = PageClassification(page_number=1, page_type="DIAGRAM")
+
+    runner.extract_page("network.png", page, page_text="")
+
+    # Renders twice (whole-page pass + tile source); PDF renderer never used.
+    assert seen["image_render"] == 2
+    assert seen["pdf_render"] == 0
+    assert seen["images"] == [b"IMG-BYTES"]  # one whole-page vision call (no tiles)
+
+
+def test_extractor_still_routes_pdf_to_pdf_renderer(monkeypatch):
+    from process.diagram import extractor as extractor_mod
+    from process.diagram.models import PageClassification
+
+    seen = {"image_render": 0, "pdf_render": 0}
+
+    monkeypatch.setattr(extractor_mod, "render_image_file", lambda *a, **k: (_ for _ in ()).throw(AssertionError("image renderer used for PDF")))
+    monkeypatch.setattr(extractor_mod, "render_pdf_page", lambda *a, **k: seen.__setitem__("pdf_render", seen["pdf_render"] + 1) or b"PDF")
+    monkeypatch.setattr(extractor_mod, "split_overlapping_tiles", lambda *a, **k: [])
+
+    class _FakeClient:
+        def extract(self, image_bytes, prompt, page_number):
+            return DiagramExtractionResult(page_number=page_number)
+
+    runner = extractor_mod.DiagramExtractor(_IMG_CONFIG, client=_FakeClient())
+    page = PageClassification(page_number=3, page_type="DIAGRAM")
+
+    runner.extract_page("doc.pdf", page, page_text="")
+
+    # Whole-page pass + tile source = 2 PDF renders (unchanged from before image support).
+    assert seen["pdf_render"] == 2

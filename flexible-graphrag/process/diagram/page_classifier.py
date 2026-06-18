@@ -6,9 +6,32 @@ import logging
 from pathlib import Path
 from typing import Dict, List
 
+from .config import is_image_path, is_pdf_path
 from .models import PageClassification
 
 logger = logging.getLogger(__name__)
+
+
+def classify_file(file_path: str, config: Dict) -> List[PageClassification]:
+    """Classify any supported diagram source (PDF pages or a single image)."""
+    if is_pdf_path(file_path):
+        return classify_pdf_pages(file_path, config)
+    if is_image_path(file_path, config):
+        return [_classify_image(file_path)]
+    return []
+
+
+def _classify_image(file_path: str) -> PageClassification:
+    """A standalone image is treated as one DIAGRAM page (no text layer)."""
+    return PageClassification(
+        page_number=1,
+        page_type="DIAGRAM",
+        text_chars=0,
+        text="",
+        image_count=1,
+        confidence=0.6,
+        reason="standalone image file",
+    )
 
 
 def classify_pdf_pages(file_path: str, config: Dict) -> List[PageClassification]:

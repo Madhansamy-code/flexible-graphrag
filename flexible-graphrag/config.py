@@ -428,7 +428,11 @@ an aristocratic family that rules the planet Caladan, the rainy planet, since 10
     parser_format_for_extraction: str = Field("auto", description="Format to use for knowledge graph extraction: 'auto' (markdown if tables, else plaintext), 'markdown' (always), 'plaintext' (always)")
 
     # Diagram-aware extraction (optional, requires flexible-graphrag[diagram])
-    diagram_extraction_enabled: bool = Field(False, description="Enable PDF diagram vision extraction")
+    diagram_extraction_enabled: bool = Field(False, description="Enable PDF/image diagram vision extraction")
+    diagram_extraction_image_extensions: List[str] = Field(
+        default_factory=lambda: [".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp"],
+        description="Standalone image extensions routed through diagram vision extraction",
+    )
     diagram_extraction_config: Dict[str, Any] = Field(default_factory=dict, description="JSON overrides for diagram extraction")
     diagram_extraction_provider: str = Field("anthropic", description="Vision provider for diagram extraction")
     diagram_extraction_model: str = Field("claude-sonnet-4-5-20250929", description="Vision model for diagram extraction")

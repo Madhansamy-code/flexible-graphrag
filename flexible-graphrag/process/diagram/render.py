@@ -21,6 +21,20 @@ def render_pdf_page(file_path: str, page_number: int, dpi: int) -> bytes:
         return pix.tobytes("png")
 
 
+def render_image_file(file_path: str) -> bytes:
+    """Load a standalone image file and return normalized PNG bytes."""
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise RuntimeError("Install flexible-graphrag[diagram] for image rendering") from exc
+
+    with Image.open(file_path) as image:
+        rgb = image.convert("RGB")
+        output = BytesIO()
+        rgb.save(output, format="PNG")
+        return output.getvalue()
+
+
 def split_overlapping_tiles(image_bytes: bytes, page_number: int, config: Dict) -> List[TileSpec]:
     """Split a PNG page render into overlapping tiles."""
     try:
