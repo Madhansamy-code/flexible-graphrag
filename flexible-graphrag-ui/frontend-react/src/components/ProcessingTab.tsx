@@ -242,7 +242,7 @@ export const ProcessingTab: React.FC<ProcessingTabProps> = ({
       
       // If we have individual_files data, show it (this shows the single source entry with progress)
       if (individualFiles.length > 0) {
-        return individualFiles.map((file: any, index: number) => {
+        return individualFiles.map((file: any) => {
           // Use the filename from status (should be the bucket/source path)
           const fileName = file.filename || displayName;
           

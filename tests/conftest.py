@@ -33,6 +33,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "rdf: marks tests that require a running RDF store")
     config.addinivalue_line("markers", "vector: marks tests that require a running vector store")
     config.addinivalue_line("markers", "incremental: marks tests that exercise incremental update logic")
+    config.addinivalue_line("markers", "diagram: marks tests that exercise diagram extraction")
     config.addinivalue_line(
         "markers",
         "ai_qa: tests that call POST /api/query (chat Q&A LLM) — distinct from LLM used during KG ingest",

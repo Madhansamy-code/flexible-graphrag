@@ -16,13 +16,13 @@ interface AzureBlobSourceFormProps extends BaseSourceFormProps {
 }
 
 export const AzureBlobSourceForm: React.FC<AzureBlobSourceFormProps> = ({
-  currentTheme,
-  connectionString,
+  currentTheme: _currentTheme,
+  connectionString: _connectionString,
   containerName,
   blobName,
   accountName,
   accountKey,
-  onConnectionStringChange,
+  onConnectionStringChange: _onConnectionStringChange,
   onContainerNameChange,
   onBlobNameChange,
   onAccountNameChange,

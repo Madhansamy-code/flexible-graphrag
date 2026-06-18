@@ -23,7 +23,8 @@ class IngestionManager:
         source_type: str, 
         config: Dict[str, Any],
         processing_id: Optional[str] = None,
-        status_callback: Optional[Callable] = None
+        status_callback: Optional[Callable] = None,
+        submission_metadata: Optional[Dict[str, Any]] = None,
     ) -> List[Document]:
         """
         Ingest documents from a specific data source with detailed progress tracking.
@@ -122,6 +123,9 @@ class IngestionManager:
                     PROCESSING_STATUS[processing_id]["file_count"] = file_count
                     PROCESSING_STATUS[processing_id]["chunk_count"] = len(documents)
             
+            if submission_metadata:
+                self._apply_submission_metadata(documents, submission_metadata, source_type)
+
             logger.info(f"Successfully ingested {file_count} files ({len(documents)} chunks) from {source_type}")
             return documents
             
@@ -138,6 +142,23 @@ class IngestionManager:
                 )
             
             raise
+
+    @staticmethod
+    def _apply_submission_metadata(documents: List[Document], metadata: Dict[str, Any], source_type: str = "") -> None:
+        for doc in documents:
+            if doc.metadata is None:
+                doc.metadata = {}
+            doc.metadata.setdefault("source", source_type)
+            doc.metadata.setdefault("received_at", metadata.get("received_at") or metadata.get("submitted_at"))
+            doc.metadata.update(metadata)
+            origin_ref = (
+                doc.metadata.get("origin_ref")
+                or doc.metadata.get("file_path")
+                or doc.metadata.get("file_name")
+                or doc.metadata.get("source")
+                or source_type
+            )
+            doc.metadata["origin_ref"] = origin_ref
     
     def _create_progress_wrapper(self, source_type: str, processing_id: Optional[str], status_callback: Optional[Callable]):
         """Create a progress callback wrapper for data sources with individual file tracking."""

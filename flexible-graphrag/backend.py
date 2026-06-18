@@ -327,6 +327,7 @@ class FlexibleGraphRAGBackend:
                                          display_name: str, connect_message: str, process_message: str, 
                                          config_id: str = None, skip_graph: bool = False, **kwargs):
         """Generic method to process modular data sources with proper progress tracking"""
+        submission_metadata = self._submission_metadata(kwargs)
         # Get configuration
         config = kwargs.get(config_key)
         if not config:
@@ -389,7 +390,8 @@ class FlexibleGraphRAGBackend:
             source_type=data_source,
             config=config,
             processing_id=processing_id,
-            status_callback=status_callback
+            status_callback=status_callback,
+            submission_metadata=submission_metadata,
         )
         
         # Store documents in PROCESSING_STATUS for document_state creation
@@ -752,6 +754,21 @@ class FlexibleGraphRAGBackend:
             logger.error(f"Error during cleanup for {processing_id}: {str(e)}")
     
     # Core business logic methods
+
+    @staticmethod
+    def _submission_metadata(kwargs: Dict[str, Any]) -> Dict[str, Any]:
+        submitted_by = kwargs.get("submitted_by")
+        if not submitted_by:
+            return {}
+        received_at = datetime.now().isoformat()
+        metadata = {
+            "submitted_by": submitted_by,
+            "submitted_at": received_at,
+            "received_at": received_at,
+        }
+        if kwargs.get("submitted_by_role"):
+            metadata["submitted_by_role"] = kwargs["submitted_by_role"]
+        return metadata
     
     async def ingest_documents(self, data_source: str = None, paths: List[str] = None, skip_graph: bool = False, config_id: str = None, **kwargs) -> Dict[str, Any]:
         """Start async document ingestion and return processing ID
@@ -761,6 +778,7 @@ class FlexibleGraphRAGBackend:
             config_id: Optional stable config_id for incremental sync (generates stable doc_id format)
         """
         processing_id = self._create_processing_id()
+        submission_metadata = self._submission_metadata(kwargs)
         
         # Start processing immediately in background
         self._update_processing_status(
@@ -769,23 +787,28 @@ class FlexibleGraphRAGBackend:
             "Complex document processing has started, please wait...", 
             0
         )
+        if submission_metadata:
+            PROCESSING_STATUS[processing_id].update(submission_metadata)
         
         # Start background task
         asyncio.create_task(self._process_documents_async(processing_id, data_source, paths, skip_graph, config_id, **kwargs))
         
         estimated_time = self._estimate_processing_time(data_source, paths)
         
-        return {
+        response = {
             "processing_id": processing_id,
             "status": "started", 
             "message": "Document processing has started, please wait...",
             "estimated_time": estimated_time
         }
+        response.update(submission_metadata)
+        return response
     
     async def _process_documents_async(self, processing_id: str, data_source: str = None, paths: List[str] = None, skip_graph: bool = False, config_id: str = None, **kwargs):
         """Background task for document processing"""
         try:
             data_source = data_source or self.settings.data_source
+            submission_metadata = self._submission_metadata(kwargs)
             
             # Log skip_graph flag if set
             if skip_graph:
@@ -908,7 +931,8 @@ class FlexibleGraphRAGBackend:
                     source_type="filesystem",
                     config=config,
                     processing_id=processing_id,
-                    status_callback=filesystem_status_callback
+                    status_callback=filesystem_status_callback,
+                    submission_metadata=submission_metadata,
                 )
                 
                 # Mark all files as loaded (not completed) after IngestionManager finishes
@@ -969,7 +993,8 @@ class FlexibleGraphRAGBackend:
                     source_type="cmis",
                     config=config,
                     processing_id=processing_id,
-                    status_callback=lambda **cb_kwargs: self._update_processing_status(**cb_kwargs)
+                    status_callback=lambda **cb_kwargs: self._update_processing_status(**cb_kwargs),
+                    submission_metadata=submission_metadata,
                 )
                 
                 # Store documents in PROCESSING_STATUS for document_state creation
@@ -1019,7 +1044,8 @@ class FlexibleGraphRAGBackend:
                     source_type="alfresco",
                     config=config,
                     processing_id=processing_id,
-                    status_callback=lambda **cb_kwargs: self._update_processing_status(**cb_kwargs)
+                    status_callback=lambda **cb_kwargs: self._update_processing_status(**cb_kwargs),
+                    submission_metadata=submission_metadata,
                 )
                 
                 # Store documents in PROCESSING_STATUS for document_state creation
@@ -1080,7 +1106,8 @@ class FlexibleGraphRAGBackend:
                     source_type="web",
                     config=web_config,
                     processing_id=processing_id,
-                    status_callback=web_status_callback
+                    status_callback=web_status_callback,
+                    submission_metadata=submission_metadata,
                 )
                 
                 # Store documents in PROCESSING_STATUS for document_state creation
@@ -1155,7 +1182,8 @@ class FlexibleGraphRAGBackend:
                     source_type="youtube",
                     config=youtube_config,
                     processing_id=processing_id,
-                    status_callback=youtube_status_callback
+                    status_callback=youtube_status_callback,
+                    submission_metadata=submission_metadata,
                 )
                 
                 # Store documents in PROCESSING_STATUS for document_state creation
@@ -1230,7 +1258,8 @@ class FlexibleGraphRAGBackend:
                     source_type="wikipedia",
                     config=wikipedia_config,
                     processing_id=processing_id,
-                    status_callback=wikipedia_status_callback
+                    status_callback=wikipedia_status_callback,
+                    submission_metadata=submission_metadata,
                 )
                 
                 # Store documents in PROCESSING_STATUS for document_state creation
@@ -1299,7 +1328,8 @@ class FlexibleGraphRAGBackend:
                     source_type="s3",
                     config=s3_config,
                     processing_id=processing_id,
-                    status_callback=s3_status_callback
+                    status_callback=s3_status_callback,
+                    submission_metadata=submission_metadata,
                 )
                 
                 # Store documents in PROCESSING_STATUS for document_state creation
@@ -1781,9 +1811,10 @@ class FlexibleGraphRAGBackend:
             logger.error(f"Document query failed after {duration:.3f}s: {str(e)}")
             return {"success": False, "error": str(e), "query_time": f"{duration:.3f}s"}
     
-    async def ingest_text(self, content: str, source_name: str = "text_input", skip_graph: bool = False) -> Dict[str, Any]:
+    async def ingest_text(self, content: str, source_name: str = "text_input", skip_graph: bool = False, **kwargs) -> Dict[str, Any]:
         """Start async text ingestion and return processing ID"""
         processing_id = self._create_processing_id()
+        submission_metadata = self._submission_metadata(kwargs)
         
         # Start processing immediately in background
         self._update_processing_status(
@@ -1792,20 +1823,32 @@ class FlexibleGraphRAGBackend:
             "Complex document processing has started, please wait...", 
             0
         )
+        if submission_metadata:
+            PROCESSING_STATUS[processing_id].update(submission_metadata)
         
         # Start background task
-        asyncio.create_task(self._process_text_async(processing_id, content, source_name, skip_graph=skip_graph))
+        asyncio.create_task(
+            self._process_text_async(
+                processing_id,
+                content,
+                source_name,
+                skip_graph=skip_graph,
+                **kwargs,
+            )
+        )
         
         estimated_time = self._estimate_processing_time(content=content)
         
-        return {
+        response = {
             "processing_id": processing_id,
             "status": "started", 
             "message": "Text processing has started, please wait...",
             "estimated_time": estimated_time
         }
+        response.update(submission_metadata)
+        return response
     
-    async def _process_text_async(self, processing_id: str, content: str, source_name: str, skip_graph: bool = False):
+    async def _process_text_async(self, processing_id: str, content: str, source_name: str, skip_graph: bool = False, **kwargs):
         """Background task for text processing"""
         try:
             self._update_processing_status(

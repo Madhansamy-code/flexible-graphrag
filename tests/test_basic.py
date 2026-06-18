@@ -363,7 +363,7 @@ def test_milvus_factory(mock_milvus_cls):
         "dim": 1536,
     }
     out = DatabaseFactory.create_vector_store(VectorDBType.MILVUS, config)
-    assert out is mock_milvus_cls.return_value
+    assert out.get_store() is mock_milvus_cls.return_value
     mock_milvus_cls.assert_called_once()
 
 def test_weaviate_factory():
@@ -494,4 +494,4 @@ if __name__ == "__main__":
     test_pinecone_factory()
     test_postgres_factory()
     test_lancedb_factory()
-    print("All basic tests passed!") 
+    print("All basic tests passed!")

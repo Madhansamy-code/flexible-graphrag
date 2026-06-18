@@ -10,7 +10,7 @@ interface S3SourceFormProps extends BaseSourceFormProps {
 }
 
 export const S3SourceForm: React.FC<S3SourceFormProps> = ({
-  currentTheme,
+  currentTheme: _currentTheme,
   accessKey,
   secretKey,
   onAccessKeyChange,

@@ -14,7 +14,7 @@ interface CMISSourceFormProps extends BaseSourceFormProps {
 }
 
 export const CMISSourceForm: React.FC<CMISSourceFormProps> = ({
-  currentTheme,
+  currentTheme: _currentTheme,
   url,
   username,
   password,

@@ -3,6 +3,7 @@
 from fastapi import APIRouter, UploadFile, HTTPException, Query, Depends
 from typing import Optional, Dict, Any, List
 from pydantic import BaseModel
+from pathlib import Path
 import logging
 import json
 
@@ -202,7 +203,11 @@ def initialize_rdf_system(settings, property_graph_index=None):
     logger.info("Initializing RDF system...")
     
     # Initialize ontology manager if enabled
-    if settings.use_ontology:
+    if (
+        settings.use_ontology
+        or getattr(settings, "iec62443_reference_ontology_enabled", False)
+        or getattr(settings, "evidence_hub_semantic_ontology_enabled", False)
+    ):
         try:
             from .ontology_manager import OntologyManager
 
@@ -210,9 +215,14 @@ def initialize_rdf_system(settings, property_graph_index=None):
             ontology_paths = getattr(settings, "ontology_paths", None)
             ontology_path  = getattr(settings, "ontology_path",  None)
             fmt            = getattr(settings, "ontology_format", "turtle")
+            iec62443_enabled = getattr(settings, "iec62443_reference_ontology_enabled", False)
+            iec62443_path = _iec62443_reference_ontology_path(settings)
+            semantic_enabled = getattr(settings, "evidence_hub_semantic_ontology_enabled", False)
+            semantic_path = _evidence_hub_semantic_ontology_path(settings)
 
-            if ontology_dir or ontology_paths or ontology_path:
-                ontology_manager = OntologyManager()
+            if ontology_dir or ontology_paths or ontology_path or iec62443_enabled or semantic_enabled:
+                if ontology_manager is None:
+                    ontology_manager = OntologyManager()
 
                 if ontology_dir:
                     # Directory of ontology files — highest precedence
@@ -227,6 +237,22 @@ def initialize_rdf_system(settings, property_graph_index=None):
                     logger.info(
                         "Loaded ontology from %s: %d entities, %d relations",
                         ontology_path,
+                        len(ontology_manager.entities),
+                        len(ontology_manager.relations),
+                    )
+                if iec62443_enabled:
+                    ontology_manager.load_ontology_files([iec62443_path], format="turtle")
+                    logger.info(
+                        "Loaded IEC 62443 reference ontology from %s: %d entities, %d relations",
+                        iec62443_path,
+                        len(ontology_manager.entities),
+                        len(ontology_manager.relations),
+                    )
+                if semantic_enabled:
+                    ontology_manager.load_ontology_files([semantic_path], format="turtle")
+                    logger.info(
+                        "Loaded evidence-hub semantic ontology from %s: %d entities, %d relations",
+                        semantic_path,
                         len(ontology_manager.entities),
                         len(ontology_manager.relations),
                     )
@@ -269,3 +295,16 @@ def initialize_rdf_system(settings, property_graph_index=None):
     
     logger.info("RDF system initialization complete")
 
+
+def _iec62443_reference_ontology_path(settings) -> str:
+    configured = getattr(settings, "iec62443_reference_ontology_path", None)
+    if configured:
+        return configured
+    return str(Path(__file__).resolve().parents[2] / "schemas" / "iec62443_reference_ontology.ttl")
+
+
+def _evidence_hub_semantic_ontology_path(settings) -> str:
+    configured = getattr(settings, "evidence_hub_semantic_ontology_path", None)
+    if configured:
+        return configured
+    return str(Path(__file__).resolve().parents[2] / "schemas" / "evidence_hub_semantic_ontology.ttl")

@@ -1,10 +1,14 @@
 import React, { useState, useEffect } from 'react';
+import axios from 'axios';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import Container from '@mui/material/Container';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Paper from '@mui/material/Paper';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import MenuItem from '@mui/material/MenuItem';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import TabPanel from '@mui/lab/TabPanel';
@@ -13,12 +17,33 @@ import AppBar from '@mui/material/AppBar';
 import Toolbar from '@mui/material/Toolbar';
 import Switch from '@mui/material/Switch';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import TextField from '@mui/material/TextField';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import Alert from '@mui/material/Alert';
 
-import { SourcesTab, ProcessingTab, SearchTab, ChatTab } from './components';
+import { SourcesTab, ProcessingTab, SearchTab, ChatTab, EvidenceIntakeTab } from './components';
 import { ChatMessage } from './types/api';
+
+type AuthUser = {
+  user_id: string;
+  role: string;
+  token?: string;
+};
+
+const AUTH_STORAGE_KEY = 'flexible-graphrag-auth-user';
+const AUTH_ROLES = ['admin', 'analyst', 'sme_contributor', 'reviewer'];
+
+const loadStoredAuthUser = (): AuthUser | null => {
+  const stored = localStorage.getItem(AUTH_STORAGE_KEY);
+  if (!stored) return null;
+  try {
+    return JSON.parse(stored) as AuthUser;
+  } catch {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    return null;
+  }
+};
 
 // Theme definitions
 const lightTheme = createTheme({
@@ -98,6 +123,12 @@ const App: React.FC = () => {
   
   // Global error state
   const [error, setError] = useState<string>('');
+  const [authUser, setAuthUser] = useState<AuthUser | null>(loadStoredAuthUser);
+  const [authRequired, setAuthRequired] = useState<boolean>(true);
+  const [authUserId, setAuthUserId] = useState<string>(authUser?.user_id || '');
+  const [authRole, setAuthRole] = useState<string>(authUser?.role || 'analyst');
+  const [authToken, setAuthToken] = useState<string>(authUser?.token || '');
+  const [authError, setAuthError] = useState<string>('');
 
   // Sources configuration state
   const [dataSource, setDataSource] = useState<string>('upload');
@@ -183,6 +214,41 @@ const App: React.FC = () => {
   const [chatInput, setChatInput] = useState<string>('');
   const [isChatQuerying, setIsChatQuerying] = useState<boolean>(false);
 
+  useEffect(() => {
+    if (authUser) {
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
+      axios.defaults.headers.common['X-FGR-User-Id'] = authUser.user_id;
+      axios.defaults.headers.common['X-FGR-User-Role'] = authUser.role;
+      if (authUser.token) {
+        axios.defaults.headers.common.Authorization = `Bearer ${authUser.token}`;
+      } else {
+        delete axios.defaults.headers.common.Authorization;
+      }
+    } else {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      delete axios.defaults.headers.common['X-FGR-User-Id'];
+      delete axios.defaults.headers.common['X-FGR-User-Role'];
+      delete axios.defaults.headers.common.Authorization;
+    }
+  }, [authUser]);
+
+  useEffect(() => {
+    axios.get('/api/auth/me')
+      .then((response) => {
+        setAuthRequired(response.data.auth_enabled !== false);
+        if (response.data.user) {
+          setAuthUser({
+            user_id: response.data.user.user_id,
+            role: response.data.user.role,
+            token: authUser?.token,
+          });
+        }
+      })
+      .catch(() => {
+        setAuthRequired(true);
+      });
+  }, []);
+
   // Clear messages when data source changes (CRITICAL - was missing!)
   useEffect(() => {
     setError('');
@@ -254,6 +320,35 @@ const App: React.FC = () => {
   };
 
   const handleGoToSources = () => {
+    setMainTab('sources');
+  };
+
+  const handleLogin = async () => {
+    setAuthError('');
+    try {
+      const response = await axios.post('/api/auth/login', {
+        user_id: authUserId.trim(),
+        role: authRole,
+        token: authToken.trim() || undefined,
+      });
+      const user = response.data.user;
+      setAuthRequired(response.data.auth_enabled !== false);
+      setAuthUser({
+        user_id: user.user_id,
+        role: user.role,
+        token: authToken.trim() || undefined,
+      });
+    } catch (err) {
+      const message = axios.isAxiosError(err)
+        ? err.response?.data?.detail || 'Login failed'
+        : 'Login failed';
+      setAuthError(message);
+    }
+  };
+
+  const handleLogout = () => {
+    setAuthUser(null);
+    setAuthToken('');
     setMainTab('sources');
   };
 
@@ -365,6 +460,50 @@ const App: React.FC = () => {
     setSelectedFileIndices(newSelected);
   };
 
+  const canUseWorkspace = !authRequired || authUser !== null;
+
+  const renderLoginPanel = () => (
+    <Box sx={{ p: 3, maxWidth: 520 }}>
+      <Typography variant="h6" sx={{ mb: 2 }}>
+        Sign in
+      </Typography>
+      <Box sx={{ display: 'grid', gap: 2 }}>
+        <TextField
+          label="User ID"
+          value={authUserId}
+          onChange={(event) => setAuthUserId(event.target.value)}
+          autoComplete="username"
+          fullWidth
+        />
+        <TextField
+          select
+          label="Role"
+          value={authRole}
+          onChange={(event) => setAuthRole(event.target.value)}
+          fullWidth
+        >
+          {AUTH_ROLES.map((role) => (
+            <MenuItem key={role} value={role}>
+              {role}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          label="Token"
+          value={authToken}
+          onChange={(event) => setAuthToken(event.target.value)}
+          type="password"
+          autoComplete="current-password"
+          fullWidth
+        />
+        <Button variant="contained" onClick={handleLogin} disabled={!authUserId.trim()}>
+          Sign in
+        </Button>
+        {authError && <Alert severity="error">{authError}</Alert>}
+      </Box>
+    </Box>
+  );
+
   return (
     <ThemeProvider theme={currentTheme}>
       <CssBaseline />
@@ -373,6 +512,18 @@ const App: React.FC = () => {
           <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
             Flexible GraphRAG (React)
           </Typography>
+          {authUser && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mr: 2 }}>
+              <Chip
+                label={`${authUser.user_id} · ${authUser.role}`}
+                color="default"
+                size="small"
+              />
+              <Button color="inherit" onClick={handleLogout} size="small">
+                Sign out
+              </Button>
+            </Box>
+          )}
           <FormControlLabel
             control={
               <Switch
@@ -403,7 +554,7 @@ const App: React.FC = () => {
                   '& .MuiTab-root': {
                     fontWeight: 500,
                     textTransform: 'none',
-                    letterSpacing: '0.5px',
+                    letterSpacing: 0,
                   },
                   '& .MuiTab-root.Mui-selected': {
                     backgroundColor: currentTheme.palette.primary.main,
@@ -415,16 +566,17 @@ const App: React.FC = () => {
                   },
                 }}
               >
-                <Tab label="SOURCES" value="sources" />
-                <Tab label="PROCESSING" value="processing" />
-                <Tab label="HYBRID SEARCH" value="search" />
-                <Tab label="AI CHAT" value="chat" />
+                <Tab label="SOURCES" value="sources" disabled={!canUseWorkspace} />
+                <Tab label="PROCESSING" value="processing" disabled={!canUseWorkspace} />
+                <Tab label="EVIDENCE" value="evidence" disabled={!canUseWorkspace} />
+                <Tab label="HYBRID SEARCH" value="search" disabled={!canUseWorkspace} />
+                <Tab label="AI CHAT" value="chat" disabled={!canUseWorkspace} />
                 {/* <Tab label="GRAPH" value="graph" /> */}
               </Tabs>
             </Box>
             
             <TabPanel value="sources" sx={{ p: 0 }}>
-              <SourcesTab
+              {canUseWorkspace ? <SourcesTab
                 currentTheme={currentTheme}
                 dataSource={dataSource}
                 selectedFiles={selectedFiles}
@@ -498,7 +650,7 @@ const App: React.FC = () => {
                 onGoogleDriveCredentialsChange={setGoogleDriveCredentials}
                 onConfigureProcessing={handleConfigureProcessing}
                 onSourcesConfigured={handleSourcesConfigured}
-              />
+              /> : renderLoginPanel()}
             </TabPanel>
             
             <TabPanel value="processing" sx={{ p: 0 }}>
@@ -541,7 +693,13 @@ const App: React.FC = () => {
                 onError={setError}
               />
             </TabPanel>
-            
+
+            <TabPanel value="evidence" sx={{ p: 0 }}>
+              {canUseWorkspace ? (
+                <EvidenceIntakeTab currentTheme={currentTheme} />
+              ) : renderLoginPanel()}
+            </TabPanel>
+
             <TabPanel value="search" sx={{ p: 0 }}>
               <SearchTab 
                 currentTheme={currentTheme}

@@ -20,6 +20,12 @@ from llama_index.core.schema import BaseNode
 logger = logging.getLogger(__name__)
 
 try:
+    from evidence_hub.provenance import PROVENANCE_KEYS, apply_provenance
+except ImportError:
+    PROVENANCE_KEYS = ()
+    apply_provenance = None
+
+try:
     from observability import get_tracer
     from observability.metrics import get_rag_metrics
     OBSERVABILITY_AVAILABLE = True
@@ -51,6 +57,7 @@ def count_extracted_entities_and_relations(nodes: List[BaseNode]) -> tuple:
     for i, node in enumerate(nodes):
         entities = node.metadata.get(KG_NODES_KEY, [])
         relations = node.metadata.get(KG_RELATIONS_KEY, [])
+        provenance = _extract_node_provenance(node)
 
         # Propagate doc_id and ref_doc_id from source node to extracted entities.
         for entity in entities:
@@ -81,6 +88,10 @@ def count_extracted_entities_and_relations(nodes: List[BaseNode]) -> tuple:
                     entity.metadata['ref_doc_id'] = ref_doc_id_value
                 if doc_id_value:
                     entity.metadata['doc_id'] = doc_id_value
+            _apply_item_provenance(entity, provenance)
+
+        for relation in relations:
+            _apply_item_provenance(relation, provenance)
 
         # Filter out entities with empty/whitespace labels.
         valid_entities = []
@@ -152,6 +163,24 @@ def count_extracted_entities_and_relations(nodes: List[BaseNode]) -> tuple:
 
     logger.info(f"Total: {entity_count} entities, {relation_count} relations from {len(nodes)} nodes")
     return entity_count, relation_count
+
+
+def _extract_node_provenance(node: BaseNode) -> dict:
+    metadata = getattr(node, "metadata", {}) or {}
+    provenance = {}
+    for key in PROVENANCE_KEYS:
+        if key in metadata:
+            provenance[key] = metadata[key]
+    if "origin_ref" not in provenance:
+        origin_ref = metadata.get("file_path") or metadata.get("file_name")
+        if origin_ref:
+            provenance["origin_ref"] = origin_ref
+    return provenance
+
+
+def _apply_item_provenance(item, provenance: dict) -> None:
+    if provenance and apply_provenance:
+        apply_provenance(item, provenance)
 
 
 async def run_kg_extractors_on_nodes(

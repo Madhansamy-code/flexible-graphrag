@@ -164,7 +164,6 @@ export const SourcesTab: React.FC<SourcesTabProps> = ({
   onS3AccessKeyChange,
   onS3SecretKeyChange,
   onGcsBucketNameChange,
-  onGcsProjectIdChange,
   onGcsCredentialsChange,
   onAzureBlobConnectionStringChange,
   onAzureBlobContainerChange,

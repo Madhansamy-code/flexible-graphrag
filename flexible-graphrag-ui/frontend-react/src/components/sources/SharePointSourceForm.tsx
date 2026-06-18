@@ -14,7 +14,7 @@ interface SharePointSourceFormProps extends BaseSourceFormProps {
 }
 
 export const SharePointSourceForm: React.FC<SharePointSourceFormProps> = ({
-  currentTheme,
+  currentTheme: _currentTheme,
   siteName,  // Changed from siteUrl to siteName
   clientId,
   clientSecret,

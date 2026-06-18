@@ -8,7 +8,7 @@ interface GoogleDriveSourceFormProps extends BaseSourceFormProps {
 }
 
 export const GoogleDriveSourceForm: React.FC<GoogleDriveSourceFormProps> = ({
-  currentTheme,
+  currentTheme: _currentTheme,
   credentials,
   onCredentialsChange,
   onConfigurationChange,

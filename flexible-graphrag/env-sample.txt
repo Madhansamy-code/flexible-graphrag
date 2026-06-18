@@ -50,6 +50,22 @@ SEARCH_DB=elasticsearch
 #SEARCH_DB=opensearch
 #SEARCH_DB=none
 
+# ====================================================================
+# User and Role Layer
+# ====================================================================
+
+# Auth is enabled by default for mutating API actions (upload, ingest,
+# ingest-text, sync controls, runtime RDF changes). The React frontend provides
+# a local login that sends X-FGR-User-Id and X-FGR-User-Role headers.
+AUTH_ENABLED=true
+AUTH_ALLOW_LOCAL_LOGIN=true
+AUTH_ALLOW_TRUSTED_HEADERS=true
+
+# For bearer-token deployments, store users in the environment and disable
+# local/trusted-header modes as needed. Do not commit real tokens to git.
+#AUTH_ALLOW_LOCAL_LOGIN=false
+#AUTH_ALLOW_TRUSTED_HEADERS=false
+#AUTH_USERS_JSON=[{"token":"replace-with-secret-token","user_id":"reviewer1","role":"reviewer"}]
 
 # ====================================================================
 # FRAMEWORK CONFIGURATION (LamaIndex, LangChain)
@@ -156,6 +172,18 @@ DOCUMENT_PARSER=docling
 # Load the provided asset ontology when ontology-guided KG extraction is used.
 #USE_ONTOLOGY=true
 #ONTOLOGY_PATHS=../schemas/common_ontology.ttl,../schemas/diagram_asset_ontology.ttl
+
+# IEC 62443 reference ontology for OT evidence-hub grounding. Enabled by
+# default as a reusable reference layer. It contains taxonomy plus project-owned
+# paraphrases only, not verbatim copyrighted standard text.
+IEC62443_REFERENCE_ONTOLOGY_ENABLED=true
+#IEC62443_REFERENCE_ONTOLOGY_PATH=../schemas/iec62443_reference_ontology.ttl
+
+# Fluid evidence-hub semantic layer for project Evidence/Asset/Zone/Conduit/Risk
+# nodes and provenance-bearing assertions. Kept separate from the reusable
+# IEC 62443 reference layer.
+EVIDENCE_HUB_SEMANTIC_ONTOLOGY_ENABLED=true
+#EVIDENCE_HUB_SEMANTIC_ONTOLOGY_PATH=../schemas/evidence_hub_semantic_ontology.ttl
 
 # =============================================================================
 # Docling Config

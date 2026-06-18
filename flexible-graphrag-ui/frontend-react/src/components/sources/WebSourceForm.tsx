@@ -8,7 +8,7 @@ interface WebSourceFormProps extends BaseSourceFormProps {
 }
 
 export const WebSourceForm: React.FC<WebSourceFormProps> = ({
-  currentTheme,
+  currentTheme: _currentTheme,
   url,
   onUrlChange,
   onConfigurationChange,

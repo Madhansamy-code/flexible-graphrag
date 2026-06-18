@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Depends, status, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 import asyncio
 from pathlib import Path
@@ -28,6 +28,15 @@ import importlib.metadata
 import nest_asyncio
 from config import Settings, DataSourceType
 from backend import get_backend
+from auth import AuthManager, AuthenticatedUser, LoginRequest
+from evidence_hub import (
+    AgenticNormaliser,
+    ConflictGovernance,
+    EvidenceHubConversation,
+    FluidSemanticLayer,
+    IBRADeliverableGenerator,
+    ProfileRegistry,
+)
 
 # Set up logging
 logging.basicConfig(
@@ -545,15 +554,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include RDF/Ontology router if enabled
-try:
-    from rdf.api_rdf_enhancements import router as rdf_router
-    app.include_router(rdf_router)
-    logger.info("RDF store API endpoints registered (/api/rdf/query/sparql, /api/rdf/export, /api/rdf/ontology)")
-except Exception as e:
-    logger.warning(f"RDF/Ontology module not available: {e}")
-
-
 # Models
 class CmisConfig(BaseModel):
     url: str
@@ -692,13 +692,99 @@ class Document(BaseModel):
     name: str
     content: str
 
+
+class SemanticNodeRequest(BaseModel):
+    node_id: str
+    node_type: str
+    source: str
+    origin_ref: Optional[str] = None
+    properties: Dict[str, Any] = Field(default_factory=dict)
+    confidence: Optional[float] = None
+    citation: Optional[str] = None
+
+
+class SemanticEdgeRequest(BaseModel):
+    edge_id: str
+    source_id: str
+    target_id: str
+    edge_type: str
+    source: str
+    origin_ref: Optional[str] = None
+    properties: Dict[str, Any] = Field(default_factory=dict)
+    confidence: Optional[float] = None
+    citation: Optional[str] = None
+
+
+class SemanticAcceptRequest(BaseModel):
+    confirmed_by: Optional[str] = None
+
+
+class EvidenceIntakeRequest(BaseModel):
+    evidence_id: str
+    summary: str
+    source: str
+    origin_ref: Optional[str] = None
+    fr_tags: List[str] = Field(default_factory=list)
+    asset_id: Optional[str] = None
+    asset_name: Optional[str] = None
+    zone_id: Optional[str] = None
+    risk_id: Optional[str] = None
+    confidence: Optional[float] = None
+    citation: Optional[str] = None
+    properties: Dict[str, Any] = Field(default_factory=dict)
+
+
+class EvidenceHubConversationRequest(BaseModel):
+    message: str
+    stage: str = "qa"
+    profile_id: str = "ibra_interim"
+
+
+class AgenticNormalisationRequest(BaseModel):
+    text: str
+    source: str = "agentic_submission"
+    origin_ref: Optional[str] = None
+    profile_id: str = "ibra_interim"
+    use_llm: bool = True
+
+
+class GovernanceReviewRequest(BaseModel):
+    item_ids: Optional[List[str]] = None
+
+
+class GovernanceResolveRequest(BaseModel):
+    action: str
+    properties: Dict[str, Any] = Field(default_factory=dict)
+
+
 # Initialize system
 settings = Settings()
 backend_instance = get_backend()
+auth_manager = AuthManager(settings)
+semantic_layer = FluidSemanticLayer()
+profile_registry = ProfileRegistry()
+evidence_conversation = EvidenceHubConversation(semantic_layer)
+agentic_normaliser = AgenticNormaliser(semantic_layer)
+conflict_governance = ConflictGovernance(semantic_layer)
+deliverable_generator = IBRADeliverableGenerator(semantic_layer)
+
+# Include RDF/Ontology router if enabled. These routes include mutating upload,
+# store-connect, and delete actions, so they inherit the same user requirement.
+try:
+    from rdf.api_rdf_enhancements import router as rdf_router
+    app.include_router(rdf_router, dependencies=[Depends(auth_manager.require_user)])
+    logger.info("RDF store API endpoints registered (/api/rdf/query/sparql, /api/rdf/export, /api/rdf/ontology)")
+except Exception as e:
+    logger.warning(f"RDF/Ontology module not available: {e}")
 
 # Initialize RDF/Ontology system if enabled
 try:
-    if settings.use_ontology or settings.rdf_enabled_stores:
+    if (
+        settings.use_ontology
+        or settings.rdf_enabled_stores
+        or settings.iec62443_reference_ontology_enabled
+        or settings.evidence_hub_semantic_ontology_enabled
+    ):
         from rdf.api_rdf_enhancements import initialize_rdf_system
         
         # Get property graph index from backend if available
@@ -713,6 +799,325 @@ except Exception as e:
 @app.get("/api/health")
 async def health_check():
     return {"status": "ok"}
+
+
+@app.get("/api/auth/me")
+async def auth_me(current_user: Optional[AuthenticatedUser] = Depends(auth_manager.optional_user)):
+    status_payload = auth_manager.status()
+    return {
+        **status_payload,
+        "authenticated": current_user is not None,
+        "user": current_user.model_dump() if current_user else None,
+    }
+
+
+@app.post("/api/auth/login")
+async def auth_login(request: LoginRequest):
+    user = auth_manager.login(request)
+    return {
+        **auth_manager.status(),
+        "authenticated": True,
+        "user": user.model_dump(),
+        "token_mode": user.auth_mode == "bearer",
+    }
+
+
+def _semantic_item_payload(item):
+    payload = {
+        "properties": item.properties,
+        "provenance": item.provenance,
+        "semantic_state": item.semantic_state,
+    }
+    if hasattr(item, "node_id"):
+        payload.update({"node_id": item.node_id, "node_type": item.node_type})
+    else:
+        payload.update({
+            "edge_id": item.edge_id,
+            "source_id": item.source_id,
+            "target_id": item.target_id,
+            "edge_type": item.edge_type,
+        })
+    return payload
+
+
+def _normalisation_payload(result):
+    governance = conflict_governance.review([*result.auto_accepted, *result.review_required])
+    return {
+        "evidence_id": result.evidence_id,
+        "summary": result.summary,
+        "llm_used": result.llm_used,
+        "nodes": [_semantic_item_payload(item) for item in result.nodes],
+        "edges": [_semantic_item_payload(item) for item in result.edges],
+        "auto_accepted": result.auto_accepted,
+        "review_packet": result.review_packet(),
+        "governance": governance,
+    }
+
+
+@app.post("/api/evidence-hub/nodes")
+async def propose_semantic_node(
+    request: SemanticNodeRequest,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
+    node = semantic_layer.propose_node(
+        request.node_id,
+        request.node_type,
+        source=request.source,
+        submitted_by=current_user.user_id,
+        submitted_by_role=current_user.role,
+        origin_ref=request.origin_ref,
+        properties=request.properties,
+        confidence=request.confidence,
+        citation=request.citation,
+    )
+    return {"status": "success", "node": _semantic_item_payload(node)}
+
+
+@app.post("/api/evidence-hub/edges")
+async def propose_semantic_edge(
+    request: SemanticEdgeRequest,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
+    edge = semantic_layer.propose_edge(
+        request.edge_id,
+        request.source_id,
+        request.target_id,
+        request.edge_type,
+        source=request.source,
+        submitted_by=current_user.user_id,
+        submitted_by_role=current_user.role,
+        origin_ref=request.origin_ref,
+        properties=request.properties,
+        confidence=request.confidence,
+        citation=request.citation,
+    )
+    return {"status": "success", "edge": _semantic_item_payload(edge)}
+
+
+@app.post("/api/evidence-hub/accept/{item_id}")
+async def accept_semantic_item(
+    item_id: str,
+    request: SemanticAcceptRequest,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
+    try:
+        item = semantic_layer.accept(
+            item_id,
+            confirmed_by=request.confirmed_by or current_user.user_id,
+        )
+        return {"status": "success", "item": _semantic_item_payload(item)}
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Semantic item not found: {item_id}")
+
+
+@app.get("/api/evidence-hub/fr-coverage/{fr_id}")
+async def get_fr_coverage(fr_id: str):
+    coverage = semantic_layer.query_fr_coverage(fr_id)
+    return {
+        "status": "success",
+        "fr": coverage["fr"],
+        "evidence": [_semantic_item_payload(item) for item in coverage["evidence"]],
+        "risks": [_semantic_item_payload(item) for item in coverage["risks"]],
+        "edges": [_semantic_item_payload(item) for item in coverage["edges"]],
+    }
+
+
+@app.get("/api/evidence-hub/provenance")
+async def query_semantic_provenance(
+    source: Optional[str] = None,
+    submitted_by: Optional[str] = None,
+    semantic_state: Optional[str] = None,
+):
+    items = semantic_layer.query_provenance(
+        source=source,
+        submitted_by=submitted_by,
+        semantic_state=semantic_state,
+    )
+    return {"status": "success", "items": [_semantic_item_payload(item) for item in items]}
+
+
+@app.get("/api/evidence-hub/profiles")
+async def list_assessment_profiles():
+    return {
+        "status": "success",
+        "default_profile_id": profile_registry.default_profile_id,
+        "profiles": profile_registry.list_profiles(),
+    }
+
+
+@app.get("/api/evidence-hub/profiles/{profile_id}")
+async def get_assessment_profile(profile_id: str):
+    try:
+        return {"status": "success", "profile": profile_registry.get(profile_id).to_dict()}
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
+
+
+@app.get("/api/evidence-hub/deliverables")
+async def generate_evidence_hub_deliverables(profile_id: str = "ibra_interim"):
+    try:
+        profile = profile_registry.get(profile_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
+    return {"status": "success", "deliverables": deliverable_generator.generate(profile)}
+
+
+@app.post("/api/evidence-hub/conversation")
+async def converse_with_evidence_hub(
+    request: EvidenceHubConversationRequest,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
+    try:
+        profile = profile_registry.get(request.profile_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Profile not found: {request.profile_id}")
+    response = evidence_conversation.answer(
+        request.message,
+        stage=request.stage,
+        profile=profile,
+        user_id=current_user.user_id,
+    )
+    return {"status": "success", "conversation": _serialise_conversation_payload(response)}
+
+
+@app.post("/api/evidence-hub/normalise")
+async def normalise_evidence_agentically(
+    request: AgenticNormalisationRequest,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
+    try:
+        profile = profile_registry.get(request.profile_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Profile not found: {request.profile_id}")
+    result = agentic_normaliser.normalise(
+        request.text,
+        source=request.source,
+        submitted_by=current_user.user_id,
+        submitted_by_role=current_user.role,
+        origin_ref=request.origin_ref,
+        profile=profile,
+        use_llm=request.use_llm,
+    )
+    return {"status": "success", "normalisation": _normalisation_payload(result)}
+
+
+@app.post("/api/evidence-hub/governance/review")
+async def review_governance_packet(
+    request: GovernanceReviewRequest,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
+    packet = conflict_governance.review(request.item_ids)
+    return {"status": "success", "reviewer": current_user.user_id, "governance": packet}
+
+
+@app.post("/api/evidence-hub/governance/resolve/{item_id}")
+async def resolve_governance_item(
+    item_id: str,
+    request: GovernanceResolveRequest,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
+    try:
+        item = conflict_governance.resolve(
+            item_id,
+            action=request.action,
+            reviewer=current_user.user_id,
+            properties=request.properties,
+        )
+        return {"status": "success", "item": _semantic_item_payload(item)}
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Semantic item not found: {item_id}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/evidence-hub/intake")
+async def intake_evidence_item(
+    request: EvidenceIntakeRequest,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
+    evidence = semantic_layer.propose_node(
+        request.evidence_id,
+        "Evidence",
+        source=request.source,
+        submitted_by=current_user.user_id,
+        submitted_by_role=current_user.role,
+        origin_ref=request.origin_ref,
+        properties={"summary": request.summary, **request.properties},
+        confidence=request.confidence,
+        citation=request.citation,
+    )
+    semantic_layer.accept(evidence.node_id, confirmed_by=current_user.user_id)
+
+    created_edges = []
+    for fr in request.fr_tags:
+        fr_id = fr.strip().upper().replace(" ", "")
+        if not fr_id:
+            continue
+        edge = semantic_layer.propose_edge(
+            f"{request.evidence_id}:relates_to:{fr_id}",
+            request.evidence_id,
+            fr_id,
+            "relates_to_fr",
+            source=request.source,
+            submitted_by=current_user.user_id,
+            submitted_by_role=current_user.role,
+            origin_ref=request.origin_ref,
+            confidence=request.confidence,
+            citation=request.citation,
+        )
+        semantic_layer.accept(edge.edge_id, confirmed_by=current_user.user_id)
+        created_edges.append(edge)
+
+    if request.asset_id:
+        asset = semantic_layer.propose_node(
+            request.asset_id,
+            "Asset",
+            source=request.source,
+            submitted_by=current_user.user_id,
+            submitted_by_role=current_user.role,
+            origin_ref=request.origin_ref,
+            properties={"name": request.asset_name or request.asset_id},
+        )
+        semantic_layer.accept(asset.node_id, confirmed_by=current_user.user_id)
+        edge = semantic_layer.propose_edge(
+            f"{request.evidence_id}:concerns_asset:{request.asset_id}",
+            request.evidence_id,
+            request.asset_id,
+            "concerns_asset",
+            source=request.source,
+            submitted_by=current_user.user_id,
+            submitted_by_role=current_user.role,
+            origin_ref=request.origin_ref,
+        )
+        semantic_layer.accept(edge.edge_id, confirmed_by=current_user.user_id)
+        created_edges.append(edge)
+
+    return {
+        "status": "success",
+        "evidence": _semantic_item_payload(evidence),
+        "edges": [_semantic_item_payload(edge) for edge in created_edges],
+    }
+
+
+def _serialise_conversation_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    serialised = dict(payload)
+    for key in ("risk",):
+        if serialised.get(key) is not None:
+            serialised[key] = _semantic_item_payload(serialised[key])
+    for key in ("edges", "evidence", "risks"):
+        if isinstance(serialised.get(key), list):
+            serialised[key] = [_semantic_item_payload(item) for item in serialised[key]]
+    if "coverage" in serialised:
+        coverage = serialised["coverage"]
+        serialised["coverage"] = {
+            "fr": coverage["fr"],
+            "edges": [_semantic_item_payload(item) for item in coverage["edges"]],
+            "evidence": [_semantic_item_payload(item) for item in coverage["evidence"]],
+            "risks": [_semantic_item_payload(item) for item in coverage["risks"]],
+        }
+    return serialised
+
+
 async def _create_document_states_after_ingestion(processing_id: str, config_id: str, paths: List[str], data_source: str = "filesystem"):
     """
     Background task to create document_state records after ingestion completes.
@@ -727,7 +1132,10 @@ async def _create_document_states_after_ingestion(processing_id: str, config_id:
 
 
 @app.post("/api/ingest")
-async def ingest(request: IngestRequest):
+async def ingest(
+    request: IngestRequest,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     try:
         logger.info(f"Starting async document ingestion: {request}")
         logger.info(f"Data source: {request.data_source}, Paths: {request.paths}")
@@ -736,7 +1144,10 @@ async def ingest(request: IngestRequest):
         paths = request.paths
         
         # Prepare additional kwargs for data source configs
-        kwargs = {}
+        kwargs = {
+            "submitted_by": current_user.user_id,
+            "submitted_by_role": current_user.role,
+        }
         
         # Pass skip_graph flag if set
         if request.skip_graph:
@@ -822,6 +1233,8 @@ async def ingest(request: IngestRequest):
             logger.info(f"Stable config_id for sync ({data_source}): {config_id}")
         
         result = await backend_instance.ingest_documents(data_source=data_source, paths=paths, **kwargs)
+        result["submitted_by"] = current_user.user_id
+        result["submitted_by_role"] = current_user.role
         
         # If enable_sync is True and incremental system is initialized, add datasource for monitoring
         if request.enable_sync and incremental_manager and incremental_manager.is_initialized():
@@ -953,7 +1366,10 @@ def cleanup_uploads(keep_recent_files: int = 0):
         logger.warning(f"Error during upload cleanup: {str(e)}")
 
 @app.post("/api/upload")
-async def upload_files(files: List[UploadFile] = File(...)):
+async def upload_files(
+    files: List[UploadFile] = File(...),
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """Upload files and store them in upload directory for processing"""
     try:
         # Create upload directory if it doesn't exist
@@ -1005,7 +1421,8 @@ async def upload_files(files: List[UploadFile] = File(...)):
                 "filename": file.filename,
                 "saved_as": file_path.name,  # Now always matches original filename
                 "path": str(file_path),
-                "size": len(content)
+                "size": len(content),
+                "submitted_by": current_user.user_id,
             })
             
             logger.info(f"Uploaded file: {file.filename} -> {file_path}")
@@ -1018,7 +1435,9 @@ async def upload_files(files: List[UploadFile] = File(...)):
             "success": True,
             "message": response_message,
             "files": uploaded_files,
-            "skipped": skipped_files
+            "skipped": skipped_files,
+            "submitted_by": current_user.user_id,
+            "submitted_by_role": current_user.role,
         }
         
     except Exception as e:
@@ -1087,7 +1506,10 @@ async def get_status():
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/test-sample")
-async def test_sample_default(request: SampleTestRequest):
+async def test_sample_default(
+    request: SampleTestRequest,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """Test endpoint with configurable sample text using async processing."""
     try:
         content = settings.sample_text
@@ -1095,7 +1517,15 @@ async def test_sample_default(request: SampleTestRequest):
         skip_graph = request.skip_graph
 
         logger.info("Starting async sample text processing")
-        result = await backend_instance.ingest_text(content=content, source_name=source_name, skip_graph=skip_graph)
+        result = await backend_instance.ingest_text(
+            content=content,
+            source_name=source_name,
+            skip_graph=skip_graph,
+            submitted_by=current_user.user_id,
+            submitted_by_role=current_user.role,
+        )
+        result["submitted_by"] = current_user.user_id
+        result["submitted_by_role"] = current_user.role
         
         # Return the async processing response (same format as ingest-text)
         logger.info(f"Sample text processing started with ID: {result['processing_id']}")
@@ -1105,11 +1535,22 @@ async def test_sample_default(request: SampleTestRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/ingest-text")
-async def ingest_custom_text(request: TextIngestRequest):
+async def ingest_custom_text(
+    request: TextIngestRequest,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """Start async text ingestion and return processing ID."""
     try:
         logger.info(f"Starting async text ingestion: source='{request.source_name}'")
-        result = await backend_instance.ingest_text(content=request.content, source_name=request.source_name, skip_graph=request.skip_graph)
+        result = await backend_instance.ingest_text(
+            content=request.content,
+            source_name=request.source_name,
+            skip_graph=request.skip_graph,
+            submitted_by=current_user.user_id,
+            submitted_by_role=current_user.role,
+        )
+        result["submitted_by"] = current_user.user_id
+        result["submitted_by_role"] = current_user.role
         
         logger.info(f"Text ingestion started with ID: {result['processing_id']}")
         return result
@@ -1136,7 +1577,10 @@ async def get_processing_status(processing_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/cancel-processing/{processing_id}")
-async def cancel_processing(processing_id: str):
+async def cancel_processing(
+    processing_id: str,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """Cancel processing by ID."""
     try:
         logger.info(f"Cancelling processing for ID: {processing_id}")
@@ -1154,7 +1598,10 @@ async def cancel_processing(processing_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/cleanup-uploads")
-async def cleanup_uploads_endpoint(keep_recent: int = 0):
+async def cleanup_uploads_endpoint(
+    keep_recent: int = 0,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """Clean up uploaded files, optionally keeping most recent files"""
     try:
         cleanup_uploads(keep_recent_files=keep_recent)
@@ -1625,7 +2072,10 @@ async def list_datasources():
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/sync/sync-now/{config_id}")
-async def sync_now_single(config_id: str):
+async def sync_now_single(
+    config_id: str,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """
     Trigger an immediate sync for a specific datasource.
     Useful for testing without waiting for periodic refresh.
@@ -1660,7 +2110,14 @@ async def sync_now_single(config_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.patch("/api/sync/datasources/{config_id}/interval")
-async def update_refresh_interval(config_id: str, interval_seconds: int = None, hours: int = None, minutes: int = None, seconds: int = None):
+async def update_refresh_interval(
+    config_id: str,
+    interval_seconds: int = None,
+    hours: int = None,
+    minutes: int = None,
+    seconds: int = None,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """
     Update the periodic refresh interval for a datasource.
     
@@ -1750,7 +2207,9 @@ async def get_sync_status():
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/sync/start-monitoring")
-async def start_monitoring():
+async def start_monitoring(
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """
     Manually start the orchestrator monitoring (debug/recovery endpoint).
     Use if monitoring stopped for some reason.
@@ -1779,7 +2238,9 @@ async def start_monitoring():
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/sync/disable-all")
-async def disable_all_syncing():
+async def disable_all_syncing(
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """
     Disable automatic syncing for ALL datasources by setting is_active=false.
     Useful for testing or maintenance without deleting configurations.
@@ -1825,7 +2286,9 @@ async def disable_all_syncing():
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/sync/enable-all")
-async def enable_all_syncing():
+async def enable_all_syncing(
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """
     Enable automatic syncing for ALL datasources by setting is_active=true.
     """
@@ -1874,7 +2337,9 @@ async def enable_all_syncing():
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/sync/sync-now")
-async def sync_now_all():
+async def sync_now_all(
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """
     Trigger immediate sync for ALL active datasources.
     Syncs run sequentially to avoid overwhelming the system.
@@ -1960,7 +2425,13 @@ async def sync_now_all():
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.patch("/api/sync/interval")
-async def update_all_refresh_intervals(interval_seconds: int = None, hours: int = None, minutes: int = None, seconds: int = None):
+async def update_all_refresh_intervals(
+    interval_seconds: int = None,
+    hours: int = None,
+    minutes: int = None,
+    seconds: int = None,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """
     Update the periodic refresh interval for ALL datasources.
     
@@ -2040,7 +2511,10 @@ async def update_all_refresh_intervals(interval_seconds: int = None, hours: int 
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.patch("/api/sync/datasources/{config_id}/disable")
-async def disable_datasource(config_id: str):
+async def disable_datasource(
+    config_id: str,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """Disable automatic syncing for a specific datasource."""
     try:
         if not incremental_manager or not incremental_manager.is_initialized():
@@ -2066,7 +2540,10 @@ async def disable_datasource(config_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.patch("/api/sync/datasources/{config_id}/enable")
-async def enable_datasource(config_id: str):
+async def enable_datasource(
+    config_id: str,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     """Enable automatic syncing for a specific datasource."""
     try:
         if not incremental_manager or not incremental_manager.is_initialized():

@@ -983,6 +983,15 @@ an aristocratic family that rules the planet Caladan, the rainy planet, since 10
         return self.get_active_schema()
 
     # ===========================
+    # User and Role Configuration
+    # ===========================
+
+    auth_enabled: bool = Field(default=True, description="Require an authenticated user for evidence submission and mutating API actions")
+    auth_allow_local_login: bool = Field(default=True, description="Allow the React app to declare a local user id and role without a bearer token")
+    auth_allow_trusted_headers: bool = Field(default=True, description="Accept X-FGR-User-Id and X-FGR-User-Role headers as a lightweight local identity mechanism")
+    auth_users_json: Optional[str] = Field(default=None, description="Optional JSON list of bearer-token users: [{\"token\":\"...\",\"user_id\":\"...\",\"role\":\"analyst\"}]")
+
+    # ===========================
     # RDF and Ontology Configuration
     # ===========================
     
@@ -992,6 +1001,10 @@ an aristocratic family that rules the planet Caladan, the rainy planet, since 10
     ontology_dir: Optional[str] = Field(None, description="Directory of ontology files — all .ttl/.rdf/.owl/.n3/.nt files are loaded and merged. Takes precedence over ontology_path.")
     ontology_paths: Optional[str] = Field(None, description="Comma-separated list of ontology file paths. Takes precedence over ontology_path but not ontology_dir.")
     ontology_format: OntologyFormat = Field(default=OntologyFormat.TURTLE, description="Default RDF ontology serialization format (used for ontology_path and ontology_paths; directory loading auto-detects by extension)")
+    iec62443_reference_ontology_enabled: bool = Field(default=True, description="Load the built-in IEC 62443 reference ontology as reusable RAG grounding and normalisation anchor")
+    iec62443_reference_ontology_path: Optional[str] = Field(default=None, description="Optional override path for the IEC 62443 reference ontology TTL")
+    evidence_hub_semantic_ontology_enabled: bool = Field(default=True, description="Load the built-in fluid evidence-hub semantic ontology")
+    evidence_hub_semantic_ontology_path: Optional[str] = Field(default=None, description="Optional override path for the evidence-hub semantic ontology TTL")
     strict_schema_validation: bool = Field(default=False, description="strict=True: only extract entity/relation types defined in the schema (Pydantic-enforced via Literal type). strict=False: schema guides extraction but LLM may also produce types outside the schema.")
     disable_properties: bool = Field(default=False, description="Disable entity and relation properties extraction (default: False - properties enabled for all providers including OpenAI via function calling mode)")
     

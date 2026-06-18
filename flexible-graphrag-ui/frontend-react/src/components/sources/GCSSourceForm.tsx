@@ -14,7 +14,7 @@ interface GCSSourceFormProps extends BaseSourceFormProps {
 }
 
 export const GCSSourceForm: React.FC<GCSSourceFormProps> = ({
-  currentTheme,
+  currentTheme: _currentTheme,
   bucketName,
   credentials,
   prefix: initialPrefix = '',

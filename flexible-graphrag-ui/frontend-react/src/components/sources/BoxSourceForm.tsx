@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { TextField, Box, Typography, FormControl, InputLabel, Select, MenuItem } from '@mui/material';
+import { TextField, Box, FormControl, InputLabel, Select, MenuItem } from '@mui/material';
 import { BaseSourceForm, BaseSourceFormProps } from './BaseSourceForm';
 
 type BoxAuthMode = 'developer_token' | 'ccg_user' | 'ccg_enterprise' | 'ccg_both';
@@ -18,7 +18,7 @@ interface BoxSourceFormProps extends BaseSourceFormProps {
 }
 
 export const BoxSourceForm: React.FC<BoxSourceFormProps> = ({
-  currentTheme,
+  currentTheme: _currentTheme,
   clientId,
   clientSecret,
   developerToken,

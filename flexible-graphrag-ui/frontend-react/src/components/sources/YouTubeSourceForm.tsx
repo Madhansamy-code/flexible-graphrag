@@ -8,7 +8,7 @@ interface YouTubeSourceFormProps extends BaseSourceFormProps {
 }
 
 export const YouTubeSourceForm: React.FC<YouTubeSourceFormProps> = ({
-  currentTheme,
+  currentTheme: _currentTheme,
   url,
   onUrlChange,
   onConfigurationChange,

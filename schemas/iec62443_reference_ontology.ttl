@@ -1,0 +1,196 @@
+@prefix iec62443: <https://integratedsemantics.org/flexible-graphrag/iec62443#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# IEC 62443 reference ontology seed for agent grounding and normalisation.
+# This file captures taxonomy and project-owned paraphrases only.
+
+iec62443:StandardPart a owl:Class ;
+    rdfs:label "StandardPart" ;
+    rdfs:comment "A reusable reference node for an IEC 62443 document family or part used for assessment grounding." .
+
+iec62443:FoundationalRequirement a owl:Class ;
+    rdfs:label "FoundationalRequirement" ;
+    rdfs:comment "A high-level security requirement family used to group assessment evidence and reasoning." .
+
+iec62443:FR1 a owl:Class ;
+    rdfs:subClassOf iec62443:FoundationalRequirement ;
+    rdfs:label "FR1" ;
+    rdfs:comment "Identification and authentication control family for users, software processes, and devices." .
+
+iec62443:FR2 a owl:Class ;
+    rdfs:subClassOf iec62443:FoundationalRequirement ;
+    rdfs:label "FR2" ;
+    rdfs:comment "Use control family for authorised actions, access enforcement, and session behaviour." .
+
+iec62443:FR3 a owl:Class ;
+    rdfs:subClassOf iec62443:FoundationalRequirement ;
+    rdfs:label "FR3" ;
+    rdfs:comment "System integrity family for protecting components, software, configuration, and data from unauthorised change." .
+
+iec62443:FR4 a owl:Class ;
+    rdfs:subClassOf iec62443:FoundationalRequirement ;
+    rdfs:label "FR4" ;
+    rdfs:comment "Data confidentiality family for protecting sensitive information at rest, in transit, and during handling." .
+
+iec62443:FR5 a owl:Class ;
+    rdfs:subClassOf iec62443:FoundationalRequirement ;
+    rdfs:label "FR5" ;
+    rdfs:comment "Restricted data flow family for zoning, conduits, segmentation, and controlled communications." .
+
+iec62443:FR6 a owl:Class ;
+    rdfs:subClassOf iec62443:FoundationalRequirement ;
+    rdfs:label "FR6" ;
+    rdfs:comment "Timely response to events family for monitoring, alerting, audit review, and incident response." .
+
+iec62443:FR7 a owl:Class ;
+    rdfs:subClassOf iec62443:FoundationalRequirement ;
+    rdfs:label "FR7" ;
+    rdfs:comment "Resource availability family for resilience, backup, recovery, capacity, and denial-of-service protection." .
+
+iec62443:GovernanceElement a owl:Class ;
+    rdfs:label "GovernanceElement" ;
+    rdfs:comment "A cybersecurity management or governance concept aligned with IEC 62443-2-1 style programme evidence." .
+
+iec62443:CSMSPolicy a owl:Class ;
+    rdfs:subClassOf iec62443:GovernanceElement ;
+    rdfs:label "CSMSPolicy" ;
+    rdfs:comment "Documented cybersecurity management direction, expectations, and scope for the OT environment." .
+
+iec62443:RiskManagement a owl:Class ;
+    rdfs:subClassOf iec62443:GovernanceElement ;
+    rdfs:label "RiskManagement" ;
+    rdfs:comment "Activities for identifying, evaluating, treating, and periodically reviewing OT cybersecurity risk." .
+
+iec62443:AssetManagement a owl:Class ;
+    rdfs:subClassOf iec62443:GovernanceElement ;
+    rdfs:label "AssetManagement" ;
+    rdfs:comment "Inventory and ownership practices that keep OT assets, systems, and dependencies visible." .
+
+iec62443:SecurityOrganisation a owl:Class ;
+    rdfs:subClassOf iec62443:GovernanceElement ;
+    rdfs:label "SecurityOrganisation" ;
+    rdfs:comment "Defined responsibilities, authority, and coordination for OT cybersecurity work." .
+
+iec62443:IncidentResponse a owl:Class ;
+    rdfs:subClassOf iec62443:GovernanceElement ;
+    rdfs:label "IncidentResponse" ;
+    rdfs:comment "Prepared processes for detecting, escalating, responding to, and learning from cybersecurity events." .
+
+iec62443:PatchAndChangeManagement a owl:Class ;
+    rdfs:subClassOf iec62443:GovernanceElement ;
+    rdfs:label "PatchAndChangeManagement" ;
+    rdfs:comment "Controlled planning, testing, approval, and deployment of changes affecting OT cybersecurity posture." .
+
+iec62443:BackupAndRecovery a owl:Class ;
+    rdfs:subClassOf iec62443:GovernanceElement ;
+    rdfs:label "BackupAndRecovery" ;
+    rdfs:comment "Practices that preserve recoverable copies and verify restoration for critical OT services." .
+
+iec62443:SecurityRole a owl:Class ;
+    rdfs:label "SecurityRole" ;
+    rdfs:comment "A reusable reference role involved in OT cybersecurity responsibility or evidence ownership." .
+
+iec62443:AssetOwner a owl:Class ;
+    rdfs:subClassOf iec62443:SecurityRole ;
+    rdfs:label "AssetOwner" ;
+    rdfs:comment "Organisation accountable for the OT asset or system and its accepted cyber risk." .
+
+iec62443:OperatorMaintainer a owl:Class ;
+    rdfs:subClassOf iec62443:SecurityRole ;
+    rdfs:label "OperatorMaintainer" ;
+    rdfs:comment "Party operating or maintaining the OT environment, including routine support and response actions." .
+
+iec62443:Integrator a owl:Class ;
+    rdfs:subClassOf iec62443:SecurityRole ;
+    rdfs:label "Integrator" ;
+    rdfs:comment "Party that designs, builds, connects, or modifies the OT solution for the asset owner." .
+
+iec62443:ProductSupplier a owl:Class ;
+    rdfs:subClassOf iec62443:SecurityRole ;
+    rdfs:label "ProductSupplier" ;
+    rdfs:comment "Party that supplies OT products, components, firmware, software, or supporting product guidance." .
+
+iec62443:RiskProcessConcept a owl:Class ;
+    rdfs:label "RiskProcessConcept" ;
+    rdfs:comment "A concept used in IEC 62443-3-2 aligned risk assessment and zone/conduit reasoning." .
+
+iec62443:Zone a owl:Class ;
+    rdfs:subClassOf iec62443:RiskProcessConcept ;
+    rdfs:label "Zone" ;
+    rdfs:comment "A grouping of assets or functions with similar security needs and trust assumptions." .
+
+iec62443:Conduit a owl:Class ;
+    rdfs:subClassOf iec62443:RiskProcessConcept ;
+    rdfs:label "Conduit" ;
+    rdfs:comment "A controlled communication path between zones or systems." .
+
+iec62443:ThreatScenario a owl:Class ;
+    rdfs:subClassOf iec62443:RiskProcessConcept ;
+    rdfs:label "ThreatScenario" ;
+    rdfs:comment "A plausible adverse event path considered during risk analysis." .
+
+iec62443:SecurityLevel a owl:Class ;
+    rdfs:subClassOf iec62443:RiskProcessConcept ;
+    rdfs:label "SecurityLevel" ;
+    rdfs:comment "A qualitative security strength target or observed posture used for comparison and discussion." .
+
+iec62443:RiskAssessment a owl:Class ;
+    rdfs:subClassOf iec62443:RiskProcessConcept ;
+    rdfs:label "RiskAssessment" ;
+    rdfs:comment "A structured evaluation of threats, consequences, likelihood, and treatment priorities." .
+
+iec62443:referencesPart a owl:ObjectProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range iec62443:StandardPart ;
+    rdfs:label "referencesPart" ;
+    rdfs:comment "Connects a reference or project concept to the relevant IEC 62443 part family." .
+
+iec62443:addressesRequirement a owl:ObjectProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range iec62443:FoundationalRequirement ;
+    rdfs:label "addressesRequirement" ;
+    rdfs:comment "Links evidence, findings, or concepts to a foundational requirement family." .
+
+iec62443:hasGovernanceElement a owl:ObjectProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range iec62443:GovernanceElement ;
+    rdfs:label "hasGovernanceElement" ;
+    rdfs:comment "Links an assessment profile or evidence set to a governance element." .
+
+iec62443:performedByRole a owl:ObjectProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range iec62443:SecurityRole ;
+    rdfs:label "performedByRole" ;
+    rdfs:comment "Identifies the role responsible for an activity, artifact, or confirmation." .
+
+iec62443:connectsZone a owl:ObjectProperty ;
+    rdfs:domain iec62443:Conduit ;
+    rdfs:range iec62443:Zone ;
+    rdfs:label "connectsZone" ;
+    rdfs:comment "Associates a conduit with zones it connects." .
+
+iec62443:considersThreat a owl:ObjectProperty ;
+    rdfs:domain iec62443:RiskAssessment ;
+    rdfs:range iec62443:ThreatScenario ;
+    rdfs:label "considersThreat" ;
+    rdfs:comment "Associates a risk assessment with a threat scenario it evaluates." .
+
+iec62443:targetsSecurityLevel a owl:ObjectProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range iec62443:SecurityLevel ;
+    rdfs:label "targetsSecurityLevel" ;
+    rdfs:comment "Connects a zone, conduit, profile, or finding to an intended security level." .
+
+iec62443:referenceLayer a owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range xsd:boolean ;
+    rdfs:label "referenceLayer" ;
+    rdfs:comment "Marks content as reusable reference knowledge rather than customer/project evidence." .
+
+iec62443:referenceId a owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range xsd:string ;
+    rdfs:label "referenceId" ;
+    rdfs:comment "Stores a short non-normative identifier for grounding and traceability." .

@@ -14,7 +14,7 @@ interface AlfrescoSourceFormProps extends BaseSourceFormProps {
 }
 
 export const AlfrescoSourceForm: React.FC<AlfrescoSourceFormProps> = ({
-  currentTheme,
+  currentTheme: _currentTheme,
   url,
   username,
   password,
