@@ -30,13 +30,22 @@ from config import Settings, DataSourceType
 from backend import get_backend
 from auth import AuthManager, AuthenticatedUser, LoginRequest
 from evidence_hub import (
+    AgenticEvidenceRuntime,
     AgenticNormaliser,
     ConflictGovernance,
     EvidenceHubConversation,
     FluidSemanticLayer,
     IBRADeliverableGenerator,
+    JsonFileEvidenceRepository,
     ProfileRegistry,
 )
+from evidence_hub.api import build_runtime_router
+from evidence_hub.ingest_hook import (
+    agentic_ingest_enabled,
+    ingest_request_content,
+    run_agentic_ingest_hook,
+)
+from evidence_hub.security import redacted_ingest_payload, require_review_decision_role
 
 # Set up logging
 logging.basicConfig(
@@ -761,12 +770,20 @@ class GovernanceResolveRequest(BaseModel):
 settings = Settings()
 backend_instance = get_backend()
 auth_manager = AuthManager(settings)
+evidence_runtime_repository = JsonFileEvidenceRepository(
+    os.getenv("EVIDENCE_HUB_RUNTIME_STORE", "data/evidence_hub_runtime.json")
+)
+agentic_evidence_runtime = AgenticEvidenceRuntime(evidence_runtime_repository)
 semantic_layer = FluidSemanticLayer()
 profile_registry = ProfileRegistry()
 evidence_conversation = EvidenceHubConversation(semantic_layer)
 agentic_normaliser = AgenticNormaliser(semantic_layer)
 conflict_governance = ConflictGovernance(semantic_layer)
 deliverable_generator = IBRADeliverableGenerator(semantic_layer)
+app.include_router(
+    build_runtime_router(evidence_runtime_repository, auth_manager),
+    prefix="/api/evidence-hub",
+)
 
 # Include RDF/Ontology router if enabled. These routes include mutating upload,
 # store-connect, and delete actions, so they inherit the same user requirement.
@@ -900,10 +917,11 @@ async def accept_semantic_item(
     request: SemanticAcceptRequest,
     current_user: AuthenticatedUser = Depends(auth_manager.require_user),
 ):
+    require_review_decision_role(current_user)
     try:
         item = semantic_layer.accept(
             item_id,
-            confirmed_by=request.confirmed_by or current_user.user_id,
+            confirmed_by=current_user.user_id,
         )
         return {"status": "success", "item": _semantic_item_payload(item)}
     except KeyError:
@@ -911,7 +929,10 @@ async def accept_semantic_item(
 
 
 @app.get("/api/evidence-hub/fr-coverage/{fr_id}")
-async def get_fr_coverage(fr_id: str):
+async def get_fr_coverage(
+    fr_id: str,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     coverage = semantic_layer.query_fr_coverage(fr_id)
     return {
         "status": "success",
@@ -927,6 +948,7 @@ async def query_semantic_provenance(
     source: Optional[str] = None,
     submitted_by: Optional[str] = None,
     semantic_state: Optional[str] = None,
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
 ):
     items = semantic_layer.query_provenance(
         source=source,
@@ -954,7 +976,10 @@ async def get_assessment_profile(profile_id: str):
 
 
 @app.get("/api/evidence-hub/deliverables")
-async def generate_evidence_hub_deliverables(profile_id: str = "ibra_interim"):
+async def generate_evidence_hub_deliverables(
+    profile_id: str = "ibra_interim",
+    current_user: AuthenticatedUser = Depends(auth_manager.require_user),
+):
     try:
         profile = profile_registry.get(profile_id)
     except KeyError:
@@ -1016,6 +1041,7 @@ async def resolve_governance_item(
     request: GovernanceResolveRequest,
     current_user: AuthenticatedUser = Depends(auth_manager.require_user),
 ):
+    require_review_decision_role(current_user)
     try:
         item = conflict_governance.resolve(
             item_id,
@@ -1137,7 +1163,7 @@ async def ingest(
     current_user: AuthenticatedUser = Depends(auth_manager.require_user),
 ):
     try:
-        logger.info(f"Starting async document ingestion: {request}")
+        logger.info("Starting async document ingestion: %s", redacted_ingest_payload(request))
         logger.info(f"Data source: {request.data_source}, Paths: {request.paths}")
         
         data_source = request.data_source or str(settings.data_source)
@@ -1235,6 +1261,18 @@ async def ingest(
         result = await backend_instance.ingest_documents(data_source=data_source, paths=paths, **kwargs)
         result["submitted_by"] = current_user.user_id
         result["submitted_by_role"] = current_user.role
+        evidence_runtime = run_agentic_ingest_hook(
+            agentic_evidence_runtime,
+            content=ingest_request_content(data_source, paths),
+            source=f"ingest:{data_source}",
+            origin_ref=",".join(paths or [data_source]),
+            submitted_by=current_user.user_id,
+            submitted_by_role=current_user.role,
+            processing_id=result["processing_id"],
+            enabled=agentic_ingest_enabled(settings),
+        )
+        if evidence_runtime:
+            result["evidence_runtime"] = evidence_runtime
         
         # If enable_sync is True and incremental system is initialized, add datasource for monitoring
         if request.enable_sync and incremental_manager and incremental_manager.is_initialized():
@@ -1551,6 +1589,18 @@ async def ingest_custom_text(
         )
         result["submitted_by"] = current_user.user_id
         result["submitted_by_role"] = current_user.role
+        evidence_runtime = run_agentic_ingest_hook(
+            agentic_evidence_runtime,
+            content=request.content,
+            source="ingest:text",
+            origin_ref=request.source_name or "text_input",
+            submitted_by=current_user.user_id,
+            submitted_by_role=current_user.role,
+            processing_id=result["processing_id"],
+            enabled=agentic_ingest_enabled(settings),
+        )
+        if evidence_runtime:
+            result["evidence_runtime"] = evidence_runtime
         
         logger.info(f"Text ingestion started with ID: {result['processing_id']}")
         return result

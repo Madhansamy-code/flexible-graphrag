@@ -29,6 +29,10 @@ verbatim copyrighted IEC/ISA standard text to this repository.
 ```env
 IEC62443_REFERENCE_ONTOLOGY_ENABLED=true
 # IEC62443_REFERENCE_ONTOLOGY_PATH=../schemas/iec62443_reference_ontology.ttl
+
+# Agentic evidence runtime is dark-launch by default.
+EVIDENCE_HUB_AGENTIC_ENABLED=false
+EVIDENCE_HUB_RUNTIME_STORE=data/evidence_hub_runtime.json
 ```
 
 The built-in path is resolved from the backend package when no override is set.
@@ -89,43 +93,111 @@ This is provenance, not audit-grade immutable lineage. Content hashing remains a
 deduplication tool; the evidence hub does not create a version-history system in
 v1.
 
-## REST Surface
+## Agentic Evidence Runtime
 
-The backend exposes a lightweight staging API:
+The primary agentic path is the durable agentic evidence runtime. It is a
+runtime, not a separate platform: normal ingestion can emit an
+`EvidenceSourceEvent`, the runtime executes registered agent skills, and every
+run, checkpoint, evidence assertion, source excerpt, review item, and review
+packet is stored in the repository configured by `EVIDENCE_HUB_RUNTIME_STORE`.
 
-- `POST /api/evidence-hub/normalise` is the primary agentic path. It accepts
-  arbitrary text/data, stages Evidence/Asset/Zone/Risk/FR normalisations with
-  confidence and citation, auto-accepts low-risk high-confidence evidence
-  records, and returns an at-a-glance review packet for consequential mappings.
+Terminology:
+
+- Agent skill: a deterministic or LLM-backed callable such as classifier,
+  extractor, source verifier, governor, or review packager.
+- Evidence assertion: a staged claim about a node or relationship.
+- Source excerpt: the cited text span that supports an assertion.
+- Review item: a human decision unit for one or more assertions.
+- Review packet: the at-a-glance packet emitted for a run.
+- Checkpoint: a persisted `AgentStep`.
+- Run: a persisted `AgentRun` for one source event.
+
+The runtime auto-accepts only low-risk verifier-backed bookkeeping assertions.
+FR mappings, risk assertions, topology/conduit assertions, treatment claims,
+and low-confidence assertions remain human-in-the-loop review items.
+
+## Runtime API Examples
+
+Disabled ingest keeps the existing response contract:
+
+```bash
+curl -X POST http://localhost:8000/api/ingest-text \
+  -H 'X-FGR-User-Id: analyst1' \
+  -H 'X-FGR-User-Role: analyst' \
+  -H 'Content-Type: application/json' \
+  -d '{"content":"Asset PLC-1 supports FR5.","source_name":"fixture.txt"}'
+```
+
+Enable dark-launch runtime creation:
+
+```bash
+EVIDENCE_HUB_AGENTIC_ENABLED=true
+EVIDENCE_HUB_RUNTIME_STORE=data/evidence_hub_runtime.json
+```
+
+When enabled, `/api/ingest` and `/api/ingest-text` add an
+`evidence_runtime` object with `run_id`, `review_packet_id`, and
+`at_a_glance`. The original `processing_id` and status flow are preserved.
+
+Inspect runtime state:
+
+```bash
+curl http://localhost:8000/api/evidence-hub/runtime/runs \
+  -H 'X-FGR-User-Id: analyst1' \
+  -H 'X-FGR-User-Role: analyst'
+
+curl http://localhost:8000/api/evidence-hub/runtime/review-queue \
+  -H 'X-FGR-User-Id: analyst1' \
+  -H 'X-FGR-User-Role: analyst'
+
+curl http://localhost:8000/api/evidence-hub/runtime/review-items/review-id \
+  -H 'X-FGR-User-Id: analyst1' \
+  -H 'X-FGR-User-Role: analyst'
+```
+
+Resolve a review item:
+
+```bash
+curl -X POST http://localhost:8000/api/evidence-hub/runtime/review-items/review-id/resolve \
+  -H 'X-FGR-User-Id: reviewer1' \
+  -H 'X-FGR-User-Role: reviewer' \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"accept","reason":"source excerpt checked"}'
+```
+
+Retrieve a source excerpt:
+
+```bash
+curl http://localhost:8000/api/evidence-hub/runtime/source-excerpts/excerpt-id \
+  -H 'X-FGR-User-Id: analyst1' \
+  -H 'X-FGR-User-Role: analyst'
+```
+
+## Legacy Staging API
+
+The earlier fluid semantic endpoints remain available as assist/fallback
+surfaces:
+
+- `POST /api/evidence-hub/normalise` stages proposed semantic items from text.
 - `POST /api/evidence-hub/nodes` proposes a fluid semantic node.
 - `POST /api/evidence-hub/edges` proposes a fluid semantic edge.
-- `POST /api/evidence-hub/intake` accepts a manual Evidence item from the
-  React Evidence tab and links it to FRs/assets. This is a fallback/assist path,
-  not the main product workflow.
-- `POST /api/evidence-hub/accept/{item_id}` crystallises a proposed node or
-  edge as accepted.
-- `POST /api/evidence-hub/governance/review` applies the conflict-governance
-  policy and returns both an at-a-glance summary and detailed decisions.
+- `POST /api/evidence-hub/intake` accepts manual Evidence from the React
+  Evidence tab and links it to FRs/assets.
+- `POST /api/evidence-hub/accept/{item_id}` crystallises a proposed item.
+- `POST /api/evidence-hub/governance/review` returns conflict-governance
+  summary and details.
 - `POST /api/evidence-hub/governance/resolve/{item_id}` stamps reviewer
   decisions (`accept`, `reject`, `edit`, or `not_assessed`) with provenance.
-- `GET /api/evidence-hub/profiles` lists assessment profiles; `ibra_interim`
-  is the v1 default and does not force SR/RE or SL-T.
+- `GET /api/evidence-hub/profiles` lists assessment profiles.
 - `GET /api/evidence-hub/deliverables?profile_id=ibra_interim` generates the
   five IBRA artifacts from the semantic graph.
-- `POST /api/evidence-hub/conversation` answers stage-aware NL requests for
-  ingestion review, mapping, conflict, gap, and Q&A surfaces.
-- `GET /api/evidence-hub/fr-coverage/{fr_id}` returns evidence/risk coverage
-  for an FR such as `FR5`.
-- `GET /api/evidence-hub/provenance` filters staged items by source,
-  submitted user, or semantic state.
+- `POST /api/evidence-hub/conversation` answers stage-aware NL requests.
+- `GET /api/evidence-hub/fr-coverage/{fr_id}` returns FR coverage.
+- `GET /api/evidence-hub/provenance` filters staged items by provenance.
 
-Mutation routes require the same authenticated user dependency as ingestion.
-Read routes are intended for analyst review and conversational retrieval.
-
-The agentic normaliser has an injectable LLM path for deployments that attach
-the configured LangChain chat model. Offline and test runs keep a deterministic
-extractor so the server can still stage reviewable proposals without a live
-provider key.
+Mutation and provenance-bearing read routes require authentication. Review
+decisions require `reviewer` or `admin`; caller-supplied `confirmed_by` values
+are ignored in favour of the authenticated user.
 
 ## Conflict Governance
 

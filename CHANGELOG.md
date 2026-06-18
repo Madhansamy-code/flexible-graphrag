@@ -9,6 +9,22 @@ All notable changes to this project will be documented in this file.
 - Optional `diagram` dependency extra for PyMuPDF, Pillow, and Anthropic vision support.
 - `DIAGRAM_EXTRACTION_*` settings, env-sample documentation, and a diagram asset ontology.
 - Opt-in PDF diagram enrichment stage with page classification, render/tiling, Claude vision extraction, reconciliation, typed KG metadata injection, and query-side confidence filtering.
+- Durable IEC 62443 agentic evidence runtime with typed runs, checkpoints, evidence assertions, source excerpts, review items, review packets, JSON repository persistence, and deterministic agent skills.
+- Dark-launch ingest hook controlled by `EVIDENCE_HUB_AGENTIC_ENABLED=false` and persisted through `EVIDENCE_HUB_RUNTIME_STORE`.
+- Runtime review APIs for runs, review queue, review item detail, source excerpts, and reviewer/admin resolution.
+- React Review Queue in the Evidence tab with summary-first review, drilldown assertions, source excerpts, and role-aware decision actions.
+
+### Changed
+
+- Reframed `/api/evidence-hub/normalise` as a legacy staging/assist endpoint; normal ingestion plus the durable runtime is now the primary agentic path when enabled.
+- Evidence-hub documentation now distinguishes the agentic evidence runtime from LlamaParse agentic parsing mode.
+
+### Security
+
+- Evidence review decisions now require `reviewer` or `admin`.
+- Caller-supplied `confirmed_by` is ignored; reviewer identity comes from the authenticated user.
+- Provenance-bearing evidence-hub read routes now require authentication.
+- Ingest request logging now redacts nested tokens, credentials, access keys, secrets, passwords, and connection strings.
 
 ---
 

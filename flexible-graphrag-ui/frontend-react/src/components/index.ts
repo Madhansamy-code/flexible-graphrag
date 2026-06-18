@@ -3,3 +3,4 @@ export { ProcessingTab } from './ProcessingTab';
 export { SearchTab } from './SearchTab';
 export { ChatTab } from './ChatTab';
 export { EvidenceIntakeTab } from './EvidenceIntakeTab';
+export { EvidenceReviewQueue } from './EvidenceReviewQueue';

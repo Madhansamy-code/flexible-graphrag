@@ -22,7 +22,7 @@ import DarkModeIcon from '@mui/icons-material/DarkMode';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import Alert from '@mui/material/Alert';
 
-import { SourcesTab, ProcessingTab, SearchTab, ChatTab, EvidenceIntakeTab } from './components';
+import { SourcesTab, ProcessingTab, SearchTab, ChatTab, EvidenceIntakeTab, EvidenceReviewQueue } from './components';
 import { ChatMessage } from './types/api';
 
 type AuthUser = {
@@ -696,7 +696,10 @@ const App: React.FC = () => {
 
             <TabPanel value="evidence" sx={{ p: 0 }}>
               {canUseWorkspace ? (
-                <EvidenceIntakeTab currentTheme={currentTheme} />
+                <Box sx={{ p: 3, display: 'grid', gap: 3 }}>
+                  <EvidenceReviewQueue currentRole={authUser?.role} />
+                  <EvidenceIntakeTab currentTheme={currentTheme} />
+                </Box>
               ) : renderLoginPanel()}
             </TabPanel>
 

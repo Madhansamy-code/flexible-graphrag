@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional
 
+from .persistence import EvidenceRuntimeRepository
 from .provenance import crystallise, provenance_metadata
+from .semantic_repository import SemanticRepositoryMirror
 
 
 CORE_NODE_TYPES = {"Evidence", "Asset", "Zone", "Conduit", "Risk", "FR"}
@@ -52,9 +54,17 @@ class FluidSemanticLayer:
     does not reject novel customer-specific types or properties.
     """
 
-    def __init__(self):
+    def __init__(
+        self,
+        repository: Optional[EvidenceRuntimeRepository] = None,
+        project_id: str = "default",
+    ):
         self.nodes: Dict[str, SemanticNode] = {}
         self.edges: Dict[str, SemanticEdge] = {}
+        self.project_id = project_id
+        self._repository_mirror = (
+            SemanticRepositoryMirror(repository, project_id) if repository else None
+        )
 
     def propose_node(
         self,
@@ -87,6 +97,8 @@ class FluidSemanticLayer:
             ),
         )
         self.nodes[node_id] = node
+        if self._repository_mirror:
+            self._repository_mirror.record_node(node)
         return node
 
     def propose_edge(
@@ -124,6 +136,8 @@ class FluidSemanticLayer:
             ),
         )
         self.edges[edge_id] = edge
+        if self._repository_mirror:
+            self._repository_mirror.record_edge(edge)
         return edge
 
     def accept(self, item_id: str, *, confirmed_by: str) -> SemanticNode | SemanticEdge:
@@ -131,6 +145,8 @@ class FluidSemanticLayer:
         if item is None:
             raise KeyError(item_id)
         item.provenance = crystallise(item.provenance, confirmed_by=confirmed_by)
+        if self._repository_mirror:
+            self._repository_mirror.record_acceptance(item, confirmed_by=confirmed_by)
         return item
 
     def resolve(
@@ -154,6 +170,8 @@ class FluidSemanticLayer:
             })
         if properties:
             item.properties.update(properties)
+        if self._repository_mirror:
+            self._repository_mirror.record_item(item)
         return item
 
     def query_fr_coverage(self, fr_id: str) -> Dict[str, List[Any]]:
